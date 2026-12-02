@@ -10,6 +10,7 @@
 #   FTP_DIR       folder on the server, default public_html/desk/
 #                 (use desk/ if the FTP account opens straight into public_html)
 #   FTP_PROTOCOL  ftps (default) or ftp if the host has no TLS
+#   VITE_GOOGLE_SIGNIN  true to show "Sign in with Google" (after the Supabase setup)
 # Until the FTP secrets exist the job skips quietly instead of failing.
 
 name: Deploy to sproutbien.com/desk
@@ -53,6 +54,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://tfjkvaebeocstmgxyvom.supabase.co
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_GOOGLE_SIGNIN: ${{ vars.VITE_GOOGLE_SIGNIN }}
         run: |
           npm ci
           npm run build:hosting
