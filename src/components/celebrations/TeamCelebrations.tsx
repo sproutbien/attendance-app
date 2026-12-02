@@ -15,8 +15,8 @@ function whenLabel(date: string) {
   return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
 }
 
-/** Employee dashboard: open team cards to sign, and thank-you notes from people they signed for. */
-export default function TeamCelebrations() {
+/** Open team cards and thank-you notes for the employee dashboard. */
+export function useTeamCelebrations() {
   const [cards, setCards] = useState<TeamCelebration[]>([])
   const [thanks, setThanks] = useState<Thanks[]>([])
 
@@ -26,19 +26,83 @@ export default function TeamCelebrations() {
   }, [])
   useEffect(load, [load])
 
+  const dismiss = (t: Thanks) => { dismissThanks(t.celebration_id); setThanks(l => l.filter(x => x !== t)) }
+  return { cards, thanks, load, dismiss, empty: cards.length === 0 && thanks.length === 0 }
+}
+
+const cardKey = (c: TeamCelebration) => `${c.employee_id}-${c.kind}-${c.occasion_date}`
+
+/** Dashboard side rail: a compact list of upcoming celebrations; signing opens the card in a pop-up. */
+export default function TeamCelebrations({ data }: { data: ReturnType<typeof useTeamCelebrations> }) {
+  const { cards, thanks, load, dismiss, empty } = data
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const open = cards.find(c => cardKey(c) === openKey)
+  if (empty) return null
+
   return (
-    <>
+    <div className="cel-rail">
+      {cards.length > 0 && (
+        <section className="cel-list" aria-labelledby="cel-list-h">
+          <div className="cel-list-head">
+            <Cake size={18} aria-hidden="true" />
+            <h2 id="cel-list-h">Celebrations</h2>
+            <span>Coming up</span>
+          </div>
+          <ul>
+            {cards.map(c => {
+              const signed = c.my_message != null
+              const Icon = c.kind === 'birthday' ? Cake : PartyPopper
+              return (
+                <li key={cardKey(c)}>
+                  <EmployeeAvatar employee={c} size={40} />
+                  <div className="cel-list-text">
+                    <strong>{occasionTitle(c.full_name, c.kind, c.years)}</strong>
+                    <span><Icon size={12} aria-hidden="true" /> {fmtOccasion(c.occasion_date, false)} · {whenLabel(c.occasion_date)}</span>
+                  </div>
+                  {signed ? (
+                    <button type="button" className="cel-list-signed" onClick={() => setOpenKey(cardKey(c))}
+                      aria-label={`Signed ${firstName(c.full_name)}’s card. View or edit your message`}>
+                      <Check size={14} strokeWidth={2.5} aria-hidden="true" /> Signed
+                    </button>
+                  ) : (
+                    <button type="button" className="cel-list-sign" onClick={() => setOpenKey(cardKey(c))}>Sign card</button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
       {thanks.map(t => (
         <div key={t.celebration_id} className="cel-thanks" role="status">
           <EmployeeAvatar employee={t} size={34} />
           <span><strong>{firstName(t.full_name)} says thank you!</strong> for your message on {t.kind === 'birthday' ? 'their birthday' : 'their work anniversary'}.</span>
-          <button type="button" aria-label="Dismiss" onClick={() => { dismissThanks(t.celebration_id); setThanks(l => l.filter(x => x !== t)) }}>
+          <button type="button" aria-label="Dismiss" onClick={() => dismiss(t)}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
       ))}
-      {cards.map(c => <SignCard key={`${c.employee_id}-${c.kind}-${c.occasion_date}`} card={c} onSaved={load} />)}
-    </>
+
+      {open && <SignDialog card={open} onSaved={load} onClose={() => setOpenKey(null)} />}
+    </div>
+  )
+}
+
+function SignDialog({ card, onSaved, onClose }: { card: TeamCelebration; onSaved: () => void; onClose: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose])
+
+  return (
+    <div className="cel-modal-backdrop" onClick={onClose}>
+      <div className="cel-sign-modal" role="dialog" aria-modal="true" aria-label={occasionTitle(card.full_name, card.kind, card.years)} onClick={e => e.stopPropagation()}>
+        <button type="button" className="cel-sign-x" aria-label="Close" onClick={onClose}><X size={18} aria-hidden="true" /></button>
+        <SignCard card={card} onSaved={() => { onSaved(); onClose() }} />
+      </div>
+    </div>
   )
 }
 
@@ -142,7 +206,7 @@ function SignCard({ card, onSaved }: { card: TeamCelebration; onSaved: () => voi
         ) : (
           <>
             <label htmlFor={textId}>Your message</label>
-            <textarea id={textId} value={message} maxLength={1000} placeholder={`Write something nice for ${name}…`} onChange={e => setMessage(e.target.value)} />
+            <textarea id={textId} autoFocus value={message} maxLength={1000} placeholder={`Write something nice for ${name}…`} onChange={e => setMessage(e.target.value)} />
             <div className="cel-row">
               {preview ? (
                 <span className="cel-thumb">

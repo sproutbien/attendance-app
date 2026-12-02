@@ -1160,3 +1160,11 @@
 @media (prefers-reduced-motion: reduce) {
   .sb-cal-cell { transition: none; }
 }
+
+/* Dashboard: main column + celebrations side rail */
+.sb-dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.sb-dash-main { min-width: 0; }
+.sb-dash-rail { min-width: 0; }
+@media (max-width: 1100px) {
+  .sb-dash-grid { grid-template-columns: minmax(0, 1fr); }
+}

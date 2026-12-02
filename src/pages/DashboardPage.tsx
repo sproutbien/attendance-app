@@ -11,7 +11,7 @@ import ChoiceHolidayCard from '../components/ChoiceHolidayCard'
 import GettingStartedCard from '../components/GettingStartedCard'
 import TodayRequestNote from '../components/TodayRequestNote'
 import PolicyUpdateNotice from '../components/PolicyUpdateNotice'
-import TeamCelebrations from '../components/celebrations/TeamCelebrations'
+import TeamCelebrations, { useTeamCelebrations } from '../components/celebrations/TeamCelebrations'
 import SelfieCheckIn from '../components/SelfieCheckIn'
 import { selfieRequired } from '../lib/selfies'
 import { geofenceArea, readLocation } from '../lib/geofence'
@@ -48,6 +48,21 @@ function greeting() {
   if (h < 12) return 'morning'
   if (h < 17) return 'afternoon'
   return 'evening'
+}
+
+/** Side rail beside the main column from this width; below it the rail sits under the check-in bar */
+const RAIL_QUERY = '(min-width: 1100px)'
+
+function useMediaQuery(query: string) {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setMatch(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [query])
+  return match
 }
 
 /** Re-renders every second while `active`, so live timers tick */
@@ -92,6 +107,9 @@ export default function DashboardPage() {
   const [pending, setPending] = useState<{ location: LocationFields | null; selfie: boolean } | null>(null)
   const [locationProblem, setLocationProblem] = useState<{ note: string; strict: boolean } | null>(null)
   const navigate = useNavigate()
+  const celebrations = useTeamCelebrations()
+  const wideRail = useMediaQuery(RAIL_QUERY)
+  const rail = !celebrations.empty && wideRail
 
   // Asks the server each time, so switching the selfie or location check on applies straight away
   async function startCheckIn() {
@@ -161,61 +179,66 @@ export default function DashboardPage() {
       </section>
 
       <div className="sb-container">
-        {error && <p className="sb-error">{error}</p>}
+        <div className={rail ? 'sb-dash-grid' : undefined}>
+          <div className="sb-dash-main">
+            {error && <p className="sb-error">{error}</p>}
 
-        <PolicyUpdateNotice />
-        <GettingStartedCard />
-        <TodayRequestNote />
+            <PolicyUpdateNotice />
+            <GettingStartedCard />
+            <TodayRequestNote />
 
-        <CheckInBar
-          state={state}
-          record={todayRecord ?? null}
-          now={now}
-          shift={shift}
-          isSubmitting={isSubmitting || preparing !== ''}
-          halfDay={halfDay}
-          pastSplit={pastSplit}
-          leave={todaysLeave}
-          startsOn={startsOn}
-          onCheckIn={startCheckIn}
-          onCheckOut={() => setConfirmingOut(true)}
-          onPause={pauseBreak}
-          onResume={resumeBreak}
-          onCancelLeave={() => todaysLeave && navigate(`/leave?cancel=${todaysLeave.id}`)}
-        />
+            <CheckInBar
+              state={state}
+              record={todayRecord ?? null}
+              now={now}
+              shift={shift}
+              isSubmitting={isSubmitting || preparing !== ''}
+              halfDay={halfDay}
+              pastSplit={pastSplit}
+              leave={todaysLeave}
+              startsOn={startsOn}
+              onCheckIn={startCheckIn}
+              onCheckOut={() => setConfirmingOut(true)}
+              onPause={pauseBreak}
+              onResume={resumeBreak}
+              onCancelLeave={() => todaysLeave && navigate(`/leave?cancel=${todaysLeave.id}`)}
+            />
 
-        <TeamCelebrations />
+            {!wideRail && <TeamCelebrations data={celebrations} />}
 
-        <section className="sb-dcards">
-          <ShiftCard
-            shift={shift}
-            highlight={state === 'idle' && !todaysLeave && !halfDay && !startsOn && todayRecord?.status !== 'on_leave'}
-          />
-          <RecentDaysCard
-            trend={stats?.trend ?? null}
-            today={todayRecord ?? null}
-            now={now}
-            shift={shift}
-            onLeave={!!todaysLeave || todayRecord?.status === 'on_leave'}
-            loading={statsLoading}
-          />
-          <MonthCard month={stats?.month ?? null} loading={statsLoading} />
-          <ScoreCard month={stats?.month ?? null} previous={stats?.previous ?? null} loading={statsLoading} />
-        </section>
+            <section className="sb-dcards">
+              <ShiftCard
+                shift={shift}
+                highlight={state === 'idle' && !todaysLeave && !halfDay && !startsOn && todayRecord?.status !== 'on_leave'}
+              />
+              <RecentDaysCard
+                trend={stats?.trend ?? null}
+                today={todayRecord ?? null}
+                now={now}
+                shift={shift}
+                onLeave={!!todaysLeave || todayRecord?.status === 'on_leave'}
+                loading={statsLoading}
+              />
+              <MonthCard month={stats?.month ?? null} loading={statsLoading} />
+              <ScoreCard month={stats?.month ?? null} previous={stats?.previous ?? null} loading={statsLoading} />
+            </section>
 
-        <ChoiceHolidayCard />
+            <ChoiceHolidayCard />
 
-        <MonthCalendarLog
-          yearMonth={yearMonth}
-          onMonthChange={setYearMonth}
-          maxMonth={thisMonth}
-          rows={log.rows}
-          calendar={calendar}
-          pendingCorrections={corrections.pendingDates}
-          onCorrect={(date, rec) => setCorrecting({ date, rec })}
-        />
+            <MonthCalendarLog
+              yearMonth={yearMonth}
+              onMonthChange={setYearMonth}
+              maxMonth={thisMonth}
+              rows={log.rows}
+              calendar={calendar}
+              pendingCorrections={corrections.pendingDates}
+              onCorrect={(date, rec) => setCorrecting({ date, rec })}
+            />
 
-        <MyCorrections corrections={corrections.corrections} onWithdraw={corrections.withdraw} />
+            <MyCorrections corrections={corrections.corrections} onWithdraw={corrections.withdraw} />
+          </div>
+          {rail && <aside className="sb-dash-rail" aria-label="Celebrations"><TeamCelebrations data={celebrations} /></aside>}
+        </div>
       </div>
 
       {correcting && (
