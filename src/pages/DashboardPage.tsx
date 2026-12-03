@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import MyMessages from '../components/announcements/MyMessages'
 import { useNavigate } from 'react-router-dom'
 import { CalendarDays } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -223,6 +224,7 @@ export default function DashboardPage() {
               <ScoreCard month={stats?.month ?? null} previous={stats?.previous ?? null} loading={statsLoading} />
             </section>
 
+            <MyMessages />
             <ChoiceHolidayCard />
 
             <MonthCalendarLog

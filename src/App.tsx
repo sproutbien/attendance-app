@@ -26,6 +26,8 @@ import AdminHiringPage from './pages/admin/AdminHiringPage'
 import AdminMailPage from './pages/admin/AdminMailPage'
 import BrandingPage from './pages/superadmin/BrandingPage'
 import AdminBrandingPage from './pages/admin/AdminBrandingPage'
+import AnnouncementsPage from './pages/AnnouncementsPage'
+import SendAnnouncements from './components/announcements/SendAnnouncements'
 
 export default function App() {
   return (
@@ -45,6 +47,7 @@ export default function App() {
             <Route path="/leave-policy" element={<ProtectedRoute><LeavePolicyPage /></ProtectedRoute>} />
             <Route path="/holidays" element={<ProtectedRoute><HolidaysPage /></ProtectedRoute>} />
             <Route path="/profile"  element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+            <Route path="/announcements" element={<ProtectedRoute><AnnouncementsPage /></ProtectedRoute>} />
 
             {/* Admin routes — nested so AdminLayout wraps all sub-pages via <Outlet /> */}
             <Route
@@ -60,6 +63,7 @@ export default function App() {
               <Route path="employees/:id/stats" element={<AdminEmployeeStatsPage />} />
               <Route path="hiring"     element={<AdminHiringPage />} />
               <Route path="mail"       element={<AdminMailPage />} />
+              <Route path="announcements" element={<SendAnnouncements />} />
               <Route path="reports"    element={<AdminReportsPage />} />
               <Route path="team-stats" element={<AdminTeamStatsPage />} />
               <Route path="calendar"   element={<AdminCalendarPage />} />

@@ -56,6 +56,7 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
     selfie_rule:    existing?.selfie_rule ?? 'default' as SelfieRule,
     geofence_rule:  existing?.geofence_rule ?? 'default' as GeofenceRule,
     no_celebrations: existing?.no_celebrations ?? false,
+    can_announce:   existing?.can_announce ?? false,
   })
   const [startOnboarding, setStartOnboarding] = useState(true)
   // Shift changes start tomorrow by default (today's attendance keeps today's shift); new staff start today
@@ -104,6 +105,7 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
       selfie_rule:    f.selfie_rule,
       geofence_rule:  f.geofence_rule,
       no_celebrations: f.no_celebrations,
+      can_announce:   f.role === 'admin' ? false : f.can_announce,
       startOnboarding: isEdit ? undefined : startOnboarding,
     })
   }
@@ -238,6 +240,15 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
                 <p style={hintStyle}>{isSelf ? "You can't change your own role." : 'Admins manage everything in the admin panel.'}</p>
               </Field>
             </Grid>
+            {f.role === 'employee' && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.875rem', color: '#334155', cursor: 'pointer', marginBottom: '0.75rem' }}>
+                <input type="checkbox" checked={f.can_announce} onChange={e => setF(p => ({ ...p, can_announce: e.target.checked }))} style={{ marginTop: 3 }} />
+                <span>
+                  Can send announcements
+                  <span style={{ ...hintStyle, display: 'block', marginTop: 2 }}>For HR or team leads: they can send important messages (with a sound and phone notification) to anyone. Admins always can.</span>
+                </span>
+              </label>
+            )}
             {f.status === 'probation' && (
               <Field label="Probation ends (optional)">
                 <input type="date" value={f.probation_end} onChange={set('probation_end')} min={f.joining_date || undefined} style={inputStyle} />

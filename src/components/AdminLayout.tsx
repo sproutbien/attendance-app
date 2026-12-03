@@ -1,7 +1,8 @@
 import CelebrationHost from './celebrations/CelebrationHost'
+import AnnouncementHost from './announcements/AnnouncementHost'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalendarCheck, CalendarDays, ChartColumn, ChartLine, Clock, FilePen, LogOut, Mail, Menu, Palette, UserPlus, Users, X } from 'lucide-react'
+import { CalendarCheck, CalendarDays, ChartColumn, ChartLine, Clock, FilePen, LogOut, Mail, Megaphone, Menu, Palette, UserPlus, Users, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { LEAVE_CHANGED } from '../hooks/useLeaveQueue'
@@ -48,6 +49,7 @@ const NAV = [
   { to: '/admin/corrections', label: 'Requests',    Icon: FilePen,       badge: 'corrections' },
   { to: '/admin/employees',   label: 'Employees',   Icon: Users },
   { to: '/admin/hiring',      label: 'Hiring',      Icon: UserPlus },
+  { to: '/admin/announcements', label: 'Announcements', Icon: Megaphone },
   { to: '/admin/mail',        label: 'Mail',        Icon: Mail },
   { to: '/admin/reports',     label: 'Reports',     Icon: ChartColumn },
   { to: '/admin/team-stats',  label: 'Team Stats',  Icon: ChartLine },
@@ -128,6 +130,7 @@ export default function AdminLayout() {
           <Outlet />
         </div>
         <CelebrationHost />
+        <AnnouncementHost />
       </div>
     </div>
   )

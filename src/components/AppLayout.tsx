@@ -1,7 +1,8 @@
 import CelebrationHost from './celebrations/CelebrationHost'
+import AnnouncementHost from './announcements/AnnouncementHost'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Link } from 'react-router-dom'
-import { House, CalendarDays, ChartColumn, ChevronUp, User, LogOut, Sun, Moon, Monitor, Camera, Menu, X, PartyPopper, CircleUser } from 'lucide-react'
+import { House, CalendarDays, ChartColumn, ChevronUp, User, LogOut, Sun, Moon, Monitor, Camera, Menu, X, PartyPopper, CircleUser, Megaphone } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { photoUrl, savePhoto } from '../lib/employees'
 import { useTheme } from '../lib/theme'
@@ -33,6 +34,8 @@ const THEMES: Array<{ value: ThemeChoice; label: string; Icon: typeof Sun }> = [
 export default function AppLayout({ children, wide = false, medium = false }: { children: React.ReactNode; wide?: boolean; medium?: boolean }) {
   const theme = useTheme()
   const { branding, icon } = useBranding()
+  const { employee } = useAuth()
+  const canAnnounce = !!employee?.can_announce && employee.role !== 'admin'
   const [accountOpen, setAccountOpen] = useState(false)
   const side = useHoverExpand(accountOpen)
   const drawer = useDrawer('(min-width: 761px)')
@@ -62,6 +65,12 @@ export default function AppLayout({ children, wide = false, medium = false }: { 
               <span className="sb-side-label">{label}</span>
             </NavLink>
           ))}
+          {canAnnounce && (
+            <NavLink to="/announcements" title="Announcements">
+              <Megaphone size={20} strokeWidth={2} aria-hidden="true" />
+              <span className="sb-side-label">Announcements</span>
+            </NavLink>
+          )}
         </nav>
         <div className="sb-side-foot">
           <UserMenu theme={theme} onOpenChange={setAccountOpen} />
@@ -73,6 +82,7 @@ export default function AppLayout({ children, wide = false, medium = false }: { 
         {wide ? children : <div className={medium ? 'sb-narrow sb-medium' : 'sb-narrow'}>{children}</div>}
       </div>
       <CelebrationHost />
+      <AnnouncementHost />
       <nav className="sb-tabbar" aria-label="Main">
         {NAV.map(({ to, short, Icon }) => (
           <NavLink key={to} to={to}><Icon size={22} strokeWidth={2} />{short}</NavLink>

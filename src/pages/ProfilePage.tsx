@@ -1,3 +1,4 @@
+import { PushPrompt } from '../components/announcements/MyMessages'
 import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Briefcase, Camera, FileText, KeyRound, Paperclip, Phone, ShieldAlert } from 'lucide-react'
@@ -28,6 +29,7 @@ export default function ProfilePage() {
       <JobCard manager={manager} />
       <ContactCard saveContact={saveContact} />
       <DocumentsCard />
+      <NotificationsCard />
       <PasswordCard />
     </AppLayout>
   )
@@ -314,4 +316,16 @@ const link: CSSProperties = { color: 'var(--green-dark, #1d5a1f)', fontWeight: 6
 const linkBtn: CSSProperties = {
   flexShrink: 0, padding: '2px 4px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit',
   fontSize: 13, fontWeight: 600, color: 'var(--green-dark, #1d5a1f)', textDecoration: 'underline', textUnderlineOffset: 2,
+}
+
+/** Phone / desktop notifications for important messages, on this device */
+function NotificationsCard() {
+  return (
+    <section className="sb-card" style={{ marginBottom: '1rem' }} aria-label="Notifications">
+      <div className="sb-card-head" style={{ marginBottom: 10 }}>
+        <h2>Notifications</h2>
+      </div>
+      <PushPrompt always />
+    </section>
+  )
 }
