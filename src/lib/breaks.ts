@@ -1,5 +1,5 @@
 import type { AttendanceRecord, Shift } from '../types'
-import { minutesOf } from './shifts'
+import { shiftMinutes } from './shifts'
 
 type TimedRecord = Pick<AttendanceRecord, 'check_in_time' | 'check_out_time' | 'break_started_at' | 'break_seconds' | 'half_day_session'>
 export type BreakRule = Pick<Shift, 'start_time' | 'end_time' | 'min_break_minutes'>
@@ -22,7 +22,7 @@ export function spanSeconds(rec: TimedRecord | null | undefined, now = Date.now(
 
 /** Length of the shift in seconds. */
 export function shiftSeconds(shift: Pick<Shift, 'start_time' | 'end_time'>) {
-  return (minutesOf(shift.end_time) - minutesOf(shift.start_time)) * 60
+  return shiftMinutes(shift) * 60   // night shifts end the next morning
 }
 
 /**

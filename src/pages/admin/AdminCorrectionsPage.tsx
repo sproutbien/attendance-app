@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import type { CSSProperties } from 'react'
 import { useCorrectionQueue } from '../../hooks/useCorrectionQueue'
 import type { CorrectionWithEmployee } from '../../hooks/useCorrectionQueue'
-import { fmtClockTime, fromTimeInput, toTimeInput } from '../../lib/corrections'
+import { fmtClockTime, shiftTimes, toTimeInput } from '../../lib/corrections'
+import { useMyShift } from '../../hooks/useShifts'
 import { useRequestQueue } from '../../hooks/useRequests'
 import { PermissionsTab, ShiftChangesTab } from '../../components/requests/AdminRequestTabs'
 import RequestThread from '../../components/requests/RequestThread'
@@ -123,12 +124,14 @@ function PendingCorrection({ request: r, busy, onApprove, onReject }: {
   const [checkOut, setCheckOut] = useState(toTimeInput(r.requested_check_out ?? r.original_check_out))
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const { shift, loaded: shiftLoaded } = useMyShift(r.date, r.employee_id)   // night shifts end the next morning
 
   async function handleApprove() {
     setError(null)
     if (!checkIn) return setError('A check-in time is needed.')
-    if (checkOut && checkOut <= checkIn) return setError('Check-out must be after check-in.')
-    const err = await onApprove(r.id, fromTimeInput(r.date, checkIn), fromTimeInput(r.date, checkOut), note)
+    const times = shiftTimes(r.date, checkIn, checkOut, shiftLoaded ? shift : null)
+    if (times.checkOut && times.checkIn && times.checkOut <= times.checkIn) return setError('Check-out must be after check-in.')
+    const err = await onApprove(r.id, times.checkIn, times.checkOut, note)
     if (err) setError(err)
   }
 

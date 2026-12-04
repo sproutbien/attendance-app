@@ -1,7 +1,7 @@
 import type { AttendanceRecord, EmployeeShift, LeaveRequest, LeaveTypeCode, Shift, ShiftChange } from '../types'
 import { TRACKING_START, isSunday, monthDates } from './calendar'
 import { minBreakTopUp, shiftSeconds, spanSeconds, totalBreakSeconds, workedSeconds } from './breaks'
-import { FALLBACK_SHIFT, minutesOf } from './shifts'
+import { FALLBACK_SHIFT, minutesOf, offsetMin, shiftMinutes } from './shifts'
 
 // Month statistics for one employee — powers the Reports screen.
 // Day rules match the dashboard's This Month card (DashboardPage useMonthLog):
@@ -95,7 +95,8 @@ export function computeMonthStats(yearMonth: string, input: StatsInput, today: s
     if (!rec && ((input.activeFrom && date < input.activeFrom) || (input.activeTo && date > input.activeTo))) continue
 
     const shift = shiftOnDate(input, date)
-    const start = minutesOf(shift.start_time), split = minutesOf(shift.split_time), end = minutesOf(shift.end_time)
+    // Measured from the shift start (night shifts end the next morning)
+    const start = 0, split = offsetMin(shift.split_time, shift.start_time), end = shiftMinutes(shift)
     const req = leaveOn(date)
     const cameIn = !!rec?.check_in_time
     const session = rec?.half_day_session ?? (req?.duration === 'half' ? req.half_day_session : null)

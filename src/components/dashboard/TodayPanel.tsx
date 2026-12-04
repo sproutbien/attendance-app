@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, CalendarHeart, Check, CircleCheckBig, LogIn, Moon, Pause, Play } from 'lucide-react'
 import { fmtClock as fmtElapsed, fmtHM, minBreakTopUp, totalBreakSeconds, workedSeconds } from '../../lib/breaks'
-import { fmtClock as clock, minutesOf } from '../../lib/shifts'
+import { fmtClock as clock, offsetMin, relMin, shiftMinutes } from '../../lib/shifts'
 import { fmtHolidayDay } from '../../lib/holidays'
 import { LEAVE_TYPE_LABELS } from '../../lib/leave'
 import { localDate } from '../../lib/calendar'
@@ -48,9 +48,11 @@ function fmtTime(iso: string | null | undefined) {
  * 2 late window, 3 half-day window. Colours the button; no wording changes with it.
  */
 function ruleIndex(shift: Shift, minutes: number) {
-  if (minutes < minutesOf(shift.start_time)) return 0
-  if (minutes <= minutesOf(shift.late_after)) return 1
-  if (minutes <= minutesOf(shift.half_day_after)) return 2
+  // Measured from the shift start, so a night shift's rules carry on past midnight
+  const rel = relMin(minutes, shift.start_time)
+  if (rel < 0) return 0
+  if (rel <= offsetMin(shift.late_after, shift.start_time)) return 1
+  if (rel <= offsetMin(shift.half_day_after, shift.start_time)) return 2
   return 3
 }
 const TONE = ['', '', 'is-late', 'is-half'] as const
@@ -221,7 +223,7 @@ export function RecentDaysCard({ trend, today: todayRec, now, shift, onLeave, lo
   loading: boolean
 }) {
   const today = localDate()
-  const shiftLen = Math.max(1, (minutesOf(shift.end_time) - minutesOf(shift.start_time)) * 60)
+  const shiftLen = Math.max(1, shiftMinutes(shift) * 60)
   const past = (trend ?? []).flatMap(m => m.days).filter(d => d.date < today && d.kind).slice(-5)
   const bars: Bar[] = past.map(d => {
     const tone = d.kind === 'leave' ? 'is-leave' : d.kind === 'absent' ? 'is-absent' : d.half ? 'is-half' : d.kind === 'late' ? 'is-late' : ''

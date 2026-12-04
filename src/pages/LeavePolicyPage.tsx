@@ -16,7 +16,7 @@ import { MAX_LEAVE_DOCS, LEAVE_DOC_WINDOW_DAYS } from '../lib/leaveDocs'
 
 /** "13:30" + 60 minutes → "14:30" */
 function addMinutes(time: string, minutes: number) {
-  const m = minutesOf(time) + minutes
+  const m = ((minutesOf(time) + minutes) % 1440 + 1440) % 1440   // wraps past midnight for night shifts
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ShiftInput, useShifts } from '../../hooks/useShifts'
-import { fmtClock, shiftHours, toInput } from '../../lib/shifts'
+import { fmtClock, isOvernight, shiftHours, shiftTimesInOrder, toInput } from '../../lib/shifts'
 import type { Shift } from '../../types'
 import { dangerBtn, errorBox, ghostBtn, hintStyle, inputStyle, modalStyle, overlayStyle, primaryBtn, tableStyle, tdStyle, thStyle } from './styles'
 
@@ -14,7 +14,7 @@ const TIME_FIELDS: { key: keyof Omit<ShiftInput, 'name' | 'min_break_minutes'>; 
   { key: 'late_after',     label: 'Late after',     hint: 'Checking in after this is Late.' },
   { key: 'half_day_after', label: 'Half day after', hint: 'Checking in after this makes the morning a half-day leave.' },
   { key: 'split_time',     label: 'Mid-shift split', hint: 'Morning and afternoon half days meet here: check-in opens / auto check-out.' },
-  { key: 'end_time',       label: 'End',            hint: '' },
+  { key: 'end_time',       label: 'End',            hint: 'Earlier than Start for a night shift: it ends the next morning.' },
 ]
 
 /** Admin: create and edit shifts, pick the default. */
@@ -47,9 +47,9 @@ export default function ShiftsModal({ shifts: s, employeeIds, onClose }: {
     e.preventDefault()
     if (!editing) return
     const f = { ...editing.form, name: editing.form.name.trim() }
-    const { start_time: a, late_after: b, half_day_after: c, split_time: d, end_time: z } = f
-    if (!(a <= b && b <= c && c <= d && a < d && d < z)) {
-      setError('Times must be in order: Start ≤ Late after ≤ Half day after ≤ Split < End.')
+    // Night shifts (End earlier than Start) run past midnight: the times just follow each other through the shift
+    if (!shiftTimesInOrder(f)) {
+      setError('Times must follow the shift in order: Start → Late after → Half day after → Split → End. For a night shift, End (and any time after midnight) is the next morning.')
       return
     }
     act(editing.id ? s.update(editing.id, f) : s.create(f), () => setEditing(null))
@@ -101,6 +101,12 @@ export default function ShiftsModal({ shifts: s, employeeIds, onClose }: {
                 <p style={hintStyle}>On full days, at least this much break is taken off worked hours, even if they didn't pause.</p>
               </div>
             </div>
+            {editing.form.start_time && editing.form.end_time && editing.form.start_time !== editing.form.end_time && isOvernight(editing.form) && (
+              <p style={{ ...hintStyle, marginTop: '0.75rem', color: '#4338ca' }}>
+                Night shift: starts {fmtClock(editing.form.start_time)} and ends {fmtClock(editing.form.end_time)} the next morning.
+                It counts as the day it starts on, and any time earlier than Start is the next morning.
+              </p>
+            )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.875rem' }}>
               <button type="button" onClick={() => { setEditing(null); setError(null) }} style={ghostBtn}>Cancel</button>
               <button type="submit" disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.6 : 1 }}>

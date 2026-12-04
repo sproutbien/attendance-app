@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import type { AttendanceRecord } from '../types'
 import type { NewCorrection } from '../hooks/useCorrections'
-import { fmtClockTime, fromTimeInput, toTimeInput } from '../lib/corrections'
+import { fmtClockTime, shiftTimes, toTimeInput } from '../lib/corrections'
+import { useMyShift } from '../hooks/useShifts'
 
 function fmtLongDate(date: string) {
   return new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
@@ -22,6 +23,7 @@ export default function CorrectionDialog({ date, record, onSubmit, onClose }: {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const { shift, loaded: shiftLoaded } = useMyShift(date)   // a night shift's check-out is the next morning
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -36,14 +38,15 @@ export default function CorrectionDialog({ date, record, onSubmit, onClose }: {
     const outChanged = checkOut !== origOut
     if (!inChanged && !outChanged) return setError('Change the check-in or check-out time you want corrected.')
     if (!checkIn) return setError('A check-in time is needed.')
-    if (checkOut && checkOut <= checkIn) return setError('Check-out must be after check-in.')
+    const times = shiftTimes(date, checkIn, checkOut, shiftLoaded ? shift : null)
+    if (times.checkOut && times.checkIn && times.checkOut <= times.checkIn) return setError('Check-out must be after check-in.')
     if (outChanged && !checkOut) return setError('To correct the check-out, enter the time you left.')
 
     setBusy(true)
     const err = await onSubmit({
       date,
-      requested_check_in: inChanged ? fromTimeInput(date, checkIn) : null,
-      requested_check_out: outChanged ? fromTimeInput(date, checkOut) : null,
+      requested_check_in: inChanged ? times.checkIn : null,
+      requested_check_out: outChanged ? times.checkOut : null,
       reason: reason.trim(),
     })
     setBusy(false)

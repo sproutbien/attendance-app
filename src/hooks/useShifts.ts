@@ -104,7 +104,7 @@ export function useShifts() {
     if (error) {
       if (error.code === '23505') return 'A shift with that name already exists.'
       if (error.code === '23503') return 'This shift has been used, so it can’t be deleted.'
-      if (error.code === '23514') return 'Times must be in order: start ≤ late after ≤ half day after ≤ split < end.'
+      if (error.code === '23514') return 'Times must follow the shift in order: Start → Late after → Half day after → Split → End. For a night shift, End (and any time after midnight) is the next morning.'
       return friendlyError(error)
     }
     await load()

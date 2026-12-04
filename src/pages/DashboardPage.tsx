@@ -94,12 +94,12 @@ export default function DashboardPage() {
   const { employee } = useAuth()
   const thisMonth = currentYearMonth()
   const [yearMonth, setYearMonth] = useState(thisMonth)
-  const { todayRecord, monthRecords, isSubmitting, error, checkIn, checkOut, pauseBreak, resumeBreak } = useAttendance(yearMonth)
+  const { todayRecord, workDate, monthRecords, isSubmitting, error, checkIn, checkOut, pauseBreak, resumeBreak } = useAttendance(yearMonth)
   const calendar = useMonthCalendar(yearMonth, employee?.id)
   const corrections = useCorrections()
   const [correcting, setCorrecting] = useState<{ date: string; rec?: AttendanceRecord } | null>(null)
   const [confirmingOut, setConfirmingOut] = useState(false)
-  const { shift, loaded: shiftLoaded } = useMyShift()
+  const { shift, loaded: shiftLoaded } = useMyShift(workDate)   // after midnight on a night shift: last night's shift
   const todaysLeave = useTodaysLeave(employee?.id)
   const [leavePopup, setLeavePopup] = useState(false)
   const [selfieOpen, setSelfieOpen] = useState(false)
@@ -151,7 +151,7 @@ export default function DashboardPage() {
   // Approved half-day leave today: morning → check-in opens at the shift's split,
   // afternoon → auto check-out at the split (the server job does this too if the app is closed)
   const halfDay = todayRecord?.half_day_session ?? null
-  const split = halfDay && shiftLoaded ? halfDaySplit(shift, localDate()).getTime() : null
+  const split = halfDay && shiftLoaded ? halfDaySplit(shift, workDate).getTime() : null
   const pastSplit = usePassed(split)
   const clockedIn = state === 'working' || state === 'break'
   useEffect(() => {

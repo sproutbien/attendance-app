@@ -1,5 +1,5 @@
 import type { HalfDaySession, LeaveRequest, Shift } from '../types'
-import { at, fmtClock, minutesOf } from './shifts'
+import { addMinutesToTime, fmtClock, offsetMin, onShift, relMin } from './shifts'
 
 // Half days follow the employee's shift: the morning half runs from the shift
 // start to its split time, the afternoon half from the split to the end.
@@ -12,12 +12,12 @@ export const SESSION_SHORT: Record<HalfDaySession, string> = {
 
 /** The shift's split time on the given local calendar date ("YYYY-MM-DD"). */
 export function halfDaySplit(shift: Shift, date: string) {
-  return at(date, shift.split_time)
+  return onShift(date, shift, shift.split_time)   // a night shift's split may be the next day
 }
 
 /** When the leave begins: shift start, or the split for an afternoon half day. */
 export function leaveStartsAt(shift: Shift, r: Pick<LeaveRequest, 'start_date' | 'half_day_session'>) {
-  return at(r.start_date, r.half_day_session === 'afternoon' ? shift.split_time : shift.start_time)
+  return onShift(r.start_date, shift, r.half_day_session === 'afternoon' ? shift.split_time : shift.start_time)
 }
 
 // Must match cancel_leave_request() in migration 020
@@ -55,17 +55,16 @@ export function sameDayLeaveBlock(
   checkedIn: boolean,
   now = new Date(),
 ): string | null {
-  const minutes = now.getHours() * 60 + now.getMinutes()
+  // Measured from the shift start, so night shifts work past midnight
+  const rel = relMin(now.getHours() * 60 + now.getMinutes(), shift.start_time)
   if (checkedIn) {
     if (duration === 'full') return 'You’ve already checked in today, so you can’t take a full day’s leave for today.'
     if (session === 'morning') return 'You’ve already checked in today, so you can’t take the morning off.'
-    if (minutes > minutesOf(shift.split_time)) return `Afternoon half-day leave for today can only be requested until ${fmtClock(shift.split_time)}.`
+    if (rel > offsetMin(shift.split_time, shift.start_time)) return `Afternoon half-day leave for today can only be requested until ${fmtClock(shift.split_time)}.`
     return null
   }
-  const fullUntil = minutesOf(shift.start_time) + FULL_DAY_GRACE_MIN
-  if (duration === 'full' && minutes > fullUntil) {
-    const t = `${String(Math.floor(fullUntil / 60)).padStart(2, '0')}:${String(fullUntil % 60).padStart(2, '0')}`
-    return `Full-day leave for today can only be requested until ${fmtClock(t)}. You can still request a half day.`
+  if (duration === 'full' && rel > FULL_DAY_GRACE_MIN) {
+    return `Full-day leave for today can only be requested until ${fmtClock(addMinutesToTime(shift.start_time, FULL_DAY_GRACE_MIN))}. You can still request a half day.`
   }
   return null
 }

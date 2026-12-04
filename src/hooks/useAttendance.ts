@@ -1,16 +1,41 @@
 import { friendlyError, errorText } from '../lib/errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { AttendanceRecord } from '../types'
+import type { AttendanceRecord, Shift } from '../types'
 import { useAuth } from '../contexts/AuthContext'
 import { totalBreakSeconds } from '../lib/breaks'
 import { currentYearMonth, daysInMonth, localDate } from '../lib/calendar'
+import { addDays } from '../lib/leave'
+import { isOvernight, onShift } from '../lib/shifts'
 
 // Present / late / automatic morning half day is worked out by the server from
-// the employee's shift when check_in_time is first set (migration 020).
+// the employee's shift when check_in_time is first set (migrations 020, 056).
 
-// Local calendar date, so an early-morning check-in in IST isn't filed under yesterday (UTC)
-const todayISO = () => localDate()
+/** How long after a night shift's end an open check-in can still be checked out on that shift. */
+const NIGHT_CHECKOUT_GRACE_MS = 4 * 3600_000
+
+/**
+ * The attendance day "today" belongs to. Normally the local calendar date. A night shift belongs to
+ * the day it starts, so after midnight it's still yesterday while they're checked in on last night's
+ * shift (until 4 hours after it ends), or before that shift ends if they haven't checked in on it yet.
+ */
+async function resolveWorkDate(employeeId: string): Promise<string> {
+  const today = localDate()
+  const yesterday = addDays(today, -1)
+  const [{ data: shift }, { data: rec }] = await Promise.all([
+    supabase.rpc('shift_for', { p_employee: employeeId, p_date: yesterday }),
+    supabase.from('attendance_records').select('check_in_time, check_out_time')
+      .eq('employee_id', employeeId).eq('date', yesterday).maybeSingle(),
+  ])
+  const s = shift as Shift | null
+  if (!s?.start_time || !isOvernight(s)) return today
+  const end = onShift(yesterday, s, s.end_time).getTime()
+  const now = Date.now()
+  const open = !!rec?.check_in_time && !rec.check_out_time
+  if (open && now < end + NIGHT_CHECKOUT_GRACE_MS) return yesterday
+  if (!rec?.check_in_time && now < end) return yesterday
+  return today
+}
 
 /** Today's record plus every record in `yearMonth` ("YYYY-MM", defaults to this month). */
 export function useAttendance(yearMonth = currentYearMonth()) {
@@ -20,17 +45,31 @@ export function useAttendance(yearMonth = currentYearMonth()) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const checkingIn = useRef(false)  // blocks a double-tap from inserting twice
+  // The attendance day check-in / check-out go to (a night shift's day after midnight: see resolveWorkDate)
+  const [workDate, setWorkDate] = useState(localDate)
+  const workDateRef = useRef(workDate)
 
   const fetchToday = useCallback(async () => {
     if (!employee) return
+    const date = await resolveWorkDate(employee.id).catch(() => localDate())
+    workDateRef.current = date
+    setWorkDate(date)
     const { data } = await supabase
       .from('attendance_records')
       .select('*')
       .eq('employee_id', employee.id)
-      .eq('date', todayISO())
+      .eq('date', date)
       .maybeSingle()
     setTodayRecord(data ?? null)
   }, [employee])
+
+  // Which day "today" is can change while the page stays open (midnight, a night shift ending)
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchToday() }
+    const id = setInterval(onVisible, 5 * 60_000)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible) }
+  }, [fetchToday])
 
   const fetchMonth = useCallback(async () => {
     if (!employee) return
@@ -67,7 +106,7 @@ export function useAttendance(yearMonth = currentYearMonth()) {
         .from('attendance_records')
         .select('*')
         .eq('employee_id', employee.id)
-        .eq('date', todayISO())
+        .eq('date', workDateRef.current)
         .maybeSingle()
       if (error || !existing) return { data: existing, error }
       if (existing.check_in_time) return { data: existing, error: null }
@@ -83,7 +122,7 @@ export function useAttendance(yearMonth = currentYearMonth()) {
     if (!result.error && !result.data) {
       result = await supabase
         .from('attendance_records')
-        .insert({ employee_id: employee.id, date: todayISO(), ...fields })
+        .insert({ employee_id: employee.id, date: workDateRef.current, ...fields })
         .select()
         .single()
       // Lost a race with another insert for today — use that row instead
@@ -141,5 +180,5 @@ export function useAttendance(yearMonth = currentYearMonth()) {
     return updateToday(endBreakChanges(new Date()))
   }
 
-  return { todayRecord, monthRecords, isSubmitting, error, checkIn, checkOut, pauseBreak, resumeBreak }
+  return { todayRecord, workDate, monthRecords, isSubmitting, error, checkIn, checkOut, pauseBreak, resumeBreak }
 }

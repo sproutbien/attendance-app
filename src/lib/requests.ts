@@ -1,5 +1,5 @@
 import { shiftSeconds, workedSeconds } from './breaks'
-import { fmtClock, minutesOf } from './shifts'
+import { fmtClock, offsetMin } from './shifts'
 import type { AttendanceRecord, PermissionRequest, RequestStatus, Shift } from '../types'
 
 // One-day shift changes and permissions (migration 042)
@@ -18,7 +18,7 @@ export function fmtPermissionTime(p: Pick<PermissionRequest, 'start_time' | 'end
 }
 
 export function permissionMinutes(p: Pick<PermissionRequest, 'start_time' | 'end_time'>) {
-  return minutesOf(p.end_time) - minutesOf(p.start_time)
+  return offsetMin(p.end_time, p.start_time)
 }
 
 /** "2h", "1h 30m", "45m" */
