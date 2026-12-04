@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../lib/supabase'
 import {
@@ -30,6 +30,7 @@ export default function AnnouncementHost() {
   const [list, setList] = useState<MyAnnouncement[]>([])
   const [forced, setForced] = useState<{ id: string; reminder: boolean } | null>(null)
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const [tick, setTick] = useState(0)          // re-evaluates what's due when a reminder time arrives
   const chimed = useRef(new Set<string>())
   const loading = useRef(false)
@@ -76,13 +77,22 @@ export default function AnnouncementHost() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
     const onMessage = (e: MessageEvent) => {
-      const d = e.data as { type?: string; id?: string; kind?: string } | null
+      const d = e.data as { type?: string; id?: string; kind?: string; path?: string } | null
       if (d?.type === 'announcement') load()
-      if (d?.type === 'announcement-open' && d.id) { setForced({ id: d.id, reminder: d.kind === 'reminder' }); load() }
+      if (d?.type === 'announcement-open' && d.id) {
+        // Admin alert tapped: go straight to the page it's about
+        if (d.kind === 'alert' && d.path && /^\/[A-Za-z0-9/_-]*$/.test(d.path)) {
+          navigate(d.path)
+          markAnnouncementSeen(d.id).catch(() => {})
+          setList(l => l.map(a => a.id === d.id ? { ...a, seen_at: a.seen_at ?? new Date().toISOString() } : a))
+          return
+        }
+        setForced({ id: d.id, reminder: d.kind === 'reminder' }); load()
+      }
     }
     navigator.serviceWorker.addEventListener('message', onMessage)
     return () => navigator.serviceWorker.removeEventListener('message', onMessage)
-  }, [load])
+  }, [load, navigate])
 
   // Opened from a notification: /dashboard?announcement=<id>[&reminder=1]
   useEffect(() => {
@@ -102,7 +112,16 @@ export default function AnnouncementHost() {
     return () => clearTimeout(id)
   }, [list, tick])
 
-  const forcedItem = forced ? list.find(a => a.id === forced.id) : undefined
+  // Opened from an admin alert's notification: the page is already open, so just mark it seen
+  const forcedAlert = forced ? list.find(a => a.id === forced.id && a.kind === 'admin_alert') : undefined
+  useEffect(() => {
+    if (!forcedAlert) return
+    setForced(null)
+    setList(l => l.map(a => a.id === forcedAlert.id ? { ...a, seen_at: a.seen_at ?? new Date().toISOString() } : a))
+    markAnnouncementSeen(forcedAlert.id).catch(() => {})
+  }, [forcedAlert])
+
+  const forcedItem = forced && !forcedAlert ? list.find(a => a.id === forced.id) : undefined
   const due = forcedItem ? { item: forcedItem, reminder: forced!.reminder } : nextPopup(list)
   const key = due ? `${due.item.id}:${due.reminder ? 'r' : 'm'}` : null
   const waiting = due ? list.filter(a => !a.seen_at && a.id !== due.item.id && nextPopup([a]) != null).length : 0
@@ -111,7 +130,7 @@ export default function AnnouncementHost() {
   useEffect(() => {
     if (!key || !due || forcedItem || chimed.current.has(key)) return
     chimed.current.add(key)
-    playChime(due.reminder)
+    playChime(due.reminder || due.item.kind === 'admin_alert')   // alerts use the louder chime
     if (document.visibilityState === 'hidden') {
       const original = document.title
       let on = false

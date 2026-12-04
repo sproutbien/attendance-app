@@ -81,3 +81,29 @@ $$);
   plays in the app. A browser only allows sound after the person has tapped or clicked on the page once.
 - A message older than a day no longer pops up or sends a notification. It just stays in the Messages list for 30 days.
 - The demo site has notifications switched off; the pop-up still works there.
+
+## Admin alerts (migration 053)
+
+Admins (and a superadmin who also has an employee record) get the same pop-up with a chime, and a phone notification,
+whenever an employee:
+
+- applies for leave, or cancels leave that was already approved
+- asks for an attendance correction
+- asks for a one-day shift change, or for permission (a few hours off)
+- finishes all their onboarding steps, so their documents are ready to verify (migration 054)
+
+and whenever a candidate accepts or declines an offer letter (migration 054).
+
+The pop-up says **Needs your action**. **Review** opens the page it is about (Leave, Requests, the employee's profile or Hiring), and **Later** closes the pop-up.
+Tapping the phone notification opens the right page directly. Once any admin approves or rejects the request, or the
+employee withdraws it, the alert disappears for every admin.
+
+Setup:
+
+1. Run `supabase/migrations/053_admin_alerts.sql`, then `054_more_admin_alerts.sql`, in the SQL Editor (after 051).
+2. Re-deploy `announce-push` with the new `supabase/functions/announce-push/index.ts`, so the phone notification
+   opens the right page. Without it, alerts still arrive, but tapping one opens the admin home page.
+3. Each admin turns on notifications on their phone from **Announcements** in the admin menu.
+
+Phone notifications for alerts go out with the every-minute job (step 4), so they can take up to a minute. With the
+app open, the pop-up shows within a few seconds.

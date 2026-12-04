@@ -16,6 +16,8 @@ export type MyAnnouncement = {
   sender_name: string
   seen_at: string | null
   reminder_seen_at: string | null
+  kind?: 'announcement' | 'admin_alert'   // admin_alert: made by the app when a request needs an admin (migration 053)
+  app_path?: string | null                // admin page an alert opens, e.g. /admin/leave
 }
 
 export type SentAnnouncement = Omit<MyAnnouncement, 'seen_at' | 'reminder_seen_at'> & {

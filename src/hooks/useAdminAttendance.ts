@@ -1,6 +1,8 @@
+import { friendlyError } from '../lib/errors'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { TRACKED_STATUSES } from '../lib/employees'
+import { fetchSuperadminIds } from '../lib/superadmins'
 import type { Employee, AttendanceRecord } from '../types'
 
 export type AdminAttendanceRow = {
@@ -21,7 +23,7 @@ export function useAdminAttendance(selectedDate: string) {
       setLoading(true)
       setError(null)
 
-      const [{ data: employees, error: empErr }, { data: records, error: recErr }] = await Promise.all([
+      const [{ data: employees, error: empErr }, { data: records, error: recErr }, superadmins] = await Promise.all([
         supabase
           .from('employees')
           .select('id, full_name, department, photo_path, status, joining_date')
@@ -31,20 +33,21 @@ export function useAdminAttendance(selectedDate: string) {
           .from('attendance_records')
           .select('*')
           .eq('date', selectedDate),
+        fetchSuperadminIds(),
       ])
 
       if (cancelled) return
 
       if (empErr || recErr) {
-        setError((empErr ?? recErr)!.message)
+        setError(friendlyError(empErr ?? recErr))
         setLoading(false)
         return
       }
 
       const recordMap = new Map((records ?? []).map(r => [r.employee_id, r]))
 
-      // People who haven't joined yet aren't expected in
-      const joined = (employees ?? []).filter(e => !e.joining_date || e.joining_date <= selectedDate)
+      // People who haven't joined yet aren't expected in; the superadmin never checks in
+      const joined = (employees ?? []).filter(e => (!e.joining_date || e.joining_date <= selectedDate) && !superadmins.has(e.id))
       const combined: AdminAttendanceRow[] = joined.map(({ status, joining_date: _joining, ...emp }) => {
         const record = recordMap.get(emp.id) ?? null
         return {

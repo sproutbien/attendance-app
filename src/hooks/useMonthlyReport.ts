@@ -1,9 +1,11 @@
+import { friendlyError } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchAll, supabase } from '../lib/supabase'
 import type { Employee } from '../types'
 import { TRACKING_START, isSunday, monthDates } from '../lib/calendar'
 import { TRACKED_STATUSES } from '../lib/employees'
 import { loadHolidays } from '../lib/holidays'
+import { fetchSuperadminIds } from '../lib/superadmins'
 
 export type EmployeeSummary = {
   employee: Pick<Employee, 'id' | 'full_name' | 'email' | 'department' | 'monthly_salary' | 'joining_date'>
@@ -65,6 +67,7 @@ export function useMonthlyReport(yearMonth: string) {
         { data: employees, error: empErr },
         { data: records, error: recErr },
         { data: settings, error: setErr },
+        superadmins,
       ] = await Promise.all([
         // Current staff, plus anyone whose last working day falls in or after this month (final pay)
         supabase
@@ -85,6 +88,7 @@ export function useMonthlyReport(yearMonth: string) {
           .select('working_days')
           .eq('year_month', yearMonth)
           .maybeSingle(),
+        fetchSuperadminIds(),
       ])
       const { holidays } = await loadHolidays(start, end)
       // Working days so far this month (from TRACKING_START): absent is counted against these, not calendar days.
@@ -93,7 +97,7 @@ export function useMonthlyReport(yearMonth: string) {
 
       if (cancelled) return
       if (empErr || recErr || setErr) {
-        setError((empErr ?? recErr ?? setErr)!.message)
+        setError(friendlyError(empErr ?? recErr ?? setErr))
         setLoading(false)
         return
       }
@@ -121,7 +125,7 @@ export function useMonthlyReport(yearMonth: string) {
       }
 
       const monthEnd = monthDates(yearMonth).slice(-1)[0]
-      const result: EmployeeSummary[] = (employees ?? []).filter(emp => !emp.joining_date || emp.joining_date <= monthEnd).map(emp => {
+      const result: EmployeeSummary[] = (employees ?? []).filter(emp => (!emp.joining_date || emp.joining_date <= monthEnd) && !superadmins.has(emp.id)).map(emp => {
         const t = tally.get(emp.id) ?? empty()
         const lwd = emp.last_working_day as string | null
         const joined = emp.joining_date as string | null
@@ -161,7 +165,7 @@ export function useMonthlyReport(yearMonth: string) {
       .from('payroll_settings')
       .upsert({ year_month: yearMonth, working_days: days, updated_at: new Date().toISOString() })
     setSavingWorkingDays(false)
-    if (error) return error.message
+    if (error) return friendlyError(error)
     setWorkingDays(days)
     setSummaries(prev => prev.map(s => ({
       ...s,

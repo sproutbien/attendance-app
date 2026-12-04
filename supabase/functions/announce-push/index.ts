@@ -144,9 +144,10 @@ function istTime(iso: string) {
 }
 
 type Claimed = {
-  kind: 'message' | 'reminder'; announcement_id: string; employee_id: string; title: string; body: string
+  kind: 'message' | 'reminder' | 'alert'; announcement_id: string; employee_id: string; title: string; body: string
   link_url: string | null; event_at: string | null; remind_minutes: number | null; sender_name: string
   endpoint: string; p256dh: string; auth: string
+  app_path?: string | null   // admin alerts (migration 053): the page to open
 }
 
 function notification(c: Claimed, icon: string | null) {
@@ -158,6 +159,10 @@ function notification(c: Claimed, icon: string | null) {
       body: c.link_url ? `At ${istTime(c.event_at!)}. Tap to open the link.` : `At ${istTime(c.event_at!)}.`,
       id: c.announcement_id, kind: c.kind, icon,
     }
+  }
+  if (c.kind === 'alert') {
+    // e.g. "Leave request: Priya" / "Casual Leave · Mon 08 Dec (1 day)" + the reason on the next line
+    return { title: short(c.title, 100), body: short(c.body, 180), id: c.announcement_id, kind: c.kind, path: c.app_path ?? null, icon }
   }
   const when = c.event_at ? `${istTime(c.event_at)} · ` : ''
   return {

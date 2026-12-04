@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { BellRing, CalendarClock, ExternalLink, Megaphone } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { BellRing, CalendarClock, ClipboardCheck, ExternalLink, Megaphone } from 'lucide-react'
 import { defaultLinkLabel, fmtWhen, linkify, minutesUntil } from '../../lib/announcements'
 import type { MyAnnouncement } from '../../lib/announcements'
 import '../../styles/announcements.css'
 
-type Shown = Pick<MyAnnouncement, 'title' | 'body' | 'link_url' | 'link_label' | 'event_at' | 'sender_name' | 'send_at'>
+type Shown = Pick<MyAnnouncement, 'title' | 'body' | 'link_url' | 'link_label' | 'event_at' | 'sender_name' | 'send_at' | 'kind'>
 
 export function MessageBody({ text }: { text: string }) {
   if (!text.trim()) return null
@@ -23,13 +24,16 @@ export function AnnouncementCard({ a, reminder, now, actions, more }: {
 }) {
   const mins = a.event_at ? minutesUntil(a.event_at, now) : null
   const soon = mins != null && mins <= 60 && new Date(a.event_at!).getTime() > now
+  const alert = a.kind === 'admin_alert'
   return (
     <div className="an-pop" role="document">
-      <div className={`an-pop-band${reminder ? ' is-reminder' : ''}`}>
-        <span className="an-pop-bell" aria-hidden="true">{reminder ? <BellRing size={22} /> : <Megaphone size={22} />}</span>
+      <div className={`an-pop-band${reminder || alert ? ' is-reminder' : ''}`}>
+        <span className="an-pop-bell" aria-hidden="true">
+          {alert ? <ClipboardCheck size={22} /> : reminder ? <BellRing size={22} /> : <Megaphone size={22} />}
+        </span>
         <div>
-          <p className="an-pop-kicker">{reminder ? 'Reminder' : 'Important message'}</p>
-          <p className="an-pop-from">From {a.sender_name}{!reminder && a.send_at ? ` · ${fmtWhen(a.send_at, new Date(now))}` : ''}</p>
+          <p className="an-pop-kicker">{alert ? 'Needs your action' : reminder ? 'Reminder' : 'Important message'}</p>
+          <p className="an-pop-from">{alert ? '' : 'From '}{a.sender_name}{!reminder && a.send_at ? ` · ${fmtWhen(a.send_at, new Date(now))}` : ''}</p>
         </div>
       </div>
       <div className="an-pop-inner">
@@ -60,6 +64,8 @@ export default function AnnouncementPopup({ a, reminder, more, onDone }: {
   a: MyAnnouncement; reminder: boolean; more: number; onDone: () => void
 }) {
   const btn = useRef<HTMLButtonElement>(null)
+  const navigate = useNavigate()
+  const alert = a.kind === 'admin_alert' && !!a.app_path
   useEffect(() => {
     btn.current?.focus({ preventScroll: true })
     const prev = document.body.style.overflow
@@ -76,7 +82,16 @@ export default function AnnouncementPopup({ a, reminder, more, onDone }: {
         reminder={reminder}
         now={Date.now()}
         more={more}
-        actions={<button ref={btn} type="button" className={`an-btn${a.link_url ? '' : ' an-btn-primary'}`} onClick={onDone}>Got it</button>}
+        actions={alert ? (
+          <>
+            <button ref={btn} type="button" className="an-btn an-btn-primary" onClick={() => { onDone(); navigate(a.app_path!) }}>
+              <ClipboardCheck size={17} aria-hidden="true" /> Review
+            </button>
+            <button type="button" className="an-btn" onClick={onDone}>Later</button>
+          </>
+        ) : (
+          <button ref={btn} type="button" className={`an-btn${a.link_url ? '' : ' an-btn-primary'}`} onClick={onDone}>Got it</button>
+        )}
       />
     </div>
   )

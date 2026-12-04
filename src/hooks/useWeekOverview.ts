@@ -1,9 +1,11 @@
+import { errorText } from '../lib/errors'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { TRACKED_STATUSES } from '../lib/employees'
 import { localDate, isSunday } from '../lib/calendar'
 import { addDays } from '../lib/leave'
 import { loadHolidays } from '../lib/holidays'
+import { fetchSuperadminIds } from '../lib/superadmins'
 import type { AttendanceRecord, Employee } from '../types'
 
 /** How far back the trend and late streaks look, today included. */
@@ -72,9 +74,10 @@ export function useWeekOverview() {
       loadHolidays(from, until),
       // Separate so the rest still works before migration 045 has been run
       supabase.from('employees').select('id, date_of_birth').in('status', TRACKED_STATUSES).not('date_of_birth', 'is', null),
-    ]).then(([emp, att, hol, dob]) => {
+      fetchSuperadminIds(),
+    ]).then(([emp, att, hol, dob, superadmins]) => {
       if (cancelled) return
-      const err = (emp.error ?? att.error)?.message ?? hol.error
+      const err = errorText(emp.error ?? att.error) ?? hol.error
       if (err) { setError(err); return }
 
       const people = (emp.data ?? []) as (OverviewPerson & { status: Employee['status'] })[]
@@ -91,6 +94,7 @@ export function useWeekOverview() {
         if (off) return day
         for (const p of people) {
           if (p.joining_date && p.joining_date > date) continue
+          if (superadmins.has(p.id)) continue   // never checks in (still listed for birthdays)
           const status = records.get(`${p.id}|${date}`) ?? (p.status === 'on_long_leave' ? 'on_leave' : 'absent')
           if (status === 'present') day.on_time++
           else if (status === 'late') { day.late++; lateDates.set(p.id, [...(lateDates.get(p.id) ?? []), date]) }
