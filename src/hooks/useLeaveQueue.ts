@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { errorText } from '../lib/errors'
 import type { LeaveRequest } from '../types'
 import { useAuth } from '../contexts/AuthContext'
+import { commentsChanged } from '../lib/requestComments'
 
 /** Window event fired after the admin changes a leave request (refreshes the nav badge). */
 export const LEAVE_CHANGED = 'sb:leave-changed'
@@ -34,20 +36,23 @@ export function useLeaveQueue() {
 
   useEffect(() => { fetchRequests() }, [fetchRequests])
 
-  async function action(id: string, status: 'approved' | 'rejected') {
-    if (!admin) return
+  /** The note goes to the employee and into the request's comment thread (migration 055). */
+  async function action(id: string, status: 'approved' | 'rejected', note = ''): Promise<string | null> {
+    if (!admin) return 'Not signed in.'
+    const admin_note = note.trim() || null
+    if (status === 'rejected' && !admin_note) return 'Add a note saying why it was rejected.'
     setActioning(prev => new Set(prev).add(id))
     // Only a still-pending request can be decided — the employee may have just cancelled it
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('leave_requests')
-      .update({ status, reviewed_by: admin.id, reviewed_at: new Date().toISOString() })
+      .update({ status, admin_note, reviewed_by: admin.id, reviewed_at: new Date().toISOString() })
       .eq('id', id)
       .eq('status', 'pending')
       .select('id, reviewed_at, days, paid_days, lop_days')
-    if (!data?.length) {
+    if (error || !data?.length) {
       await fetchRequests()
       setActioning(prev => { const s = new Set(prev); s.delete(id); return s })
-      return
+      return error ? errorText(error) ?? 'Could not save.' : 'This request was already decided or withdrawn.'
     }
     // Update local state so the UI reflects the change immediately (incl. the server's paid / LOP split)
     const saved = data[0]
@@ -59,6 +64,8 @@ export function useLeaveQueue() {
     )
     setActioning(prev => { const s = new Set(prev); s.delete(id); return s })
     window.dispatchEvent(new Event(LEAVE_CHANGED))
+    commentsChanged()
+    return null
   }
 
   /** Dismiss in-app cancellation alerts (all of them when no ids are given). */
@@ -79,8 +86,8 @@ export function useLeaveQueue() {
 
   return {
     pending, history, newCancellations, loading, actioning,
-    approve: (id: string) => action(id, 'approved'),
-    reject: (id: string) => action(id, 'rejected'),
+    approve: (id: string, note = '') => action(id, 'approved', note),
+    reject: (id: string, note: string) => action(id, 'rejected', note),
     markCancellationsSeen,
   }
 }

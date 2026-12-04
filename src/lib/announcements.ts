@@ -16,9 +16,14 @@ export type MyAnnouncement = {
   sender_name: string
   seen_at: string | null
   reminder_seen_at: string | null
-  kind?: 'announcement' | 'admin_alert'   // admin_alert: made by the app when a request needs an admin (migration 053)
+  // Made by the app, not sent by a person: admin_alert = a request needs an admin (053),
+  // employee_alert = HR commented on or decided the employee's request (055)
+  kind?: 'announcement' | 'admin_alert' | 'employee_alert'
   app_path?: string | null                // admin page an alert opens, e.g. /admin/leave
 }
+
+/** An app-made alert (opens a page) rather than an announcement someone sent. */
+export const isAlert = (a: Pick<MyAnnouncement, 'kind'>) => a.kind === 'admin_alert' || a.kind === 'employee_alert'
 
 export type SentAnnouncement = Omit<MyAnnouncement, 'seen_at' | 'reminder_seen_at'> & {
   sent_by: string | null

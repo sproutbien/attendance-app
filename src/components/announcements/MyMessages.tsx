@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bell, BellOff, CalendarClock, ExternalLink, Megaphone, Share } from 'lucide-react'
 import {
-  ANNOUNCEMENTS_CHANGED, defaultLinkLabel, fmtWhen, loadMyAnnouncements, markAnnouncementSeen,
+  ANNOUNCEMENTS_CHANGED, defaultLinkLabel, fmtWhen, isAlert, loadMyAnnouncements, markAnnouncementSeen,
 } from '../../lib/announcements'
 import type { MyAnnouncement } from '../../lib/announcements'
 import { usePushState } from '../../lib/push'
@@ -80,7 +80,8 @@ export function PushPrompt({ always = false }: { always?: boolean }) {
 export default function MyMessages() {
   const [list, setList] = useState<MyAnnouncement[] | null>(null)
   const [all, setAll] = useState(false)
-  const load = useCallback(() => { loadMyAnnouncements().then(setList).catch(() => setList([])) }, [])
+  // Request alerts (HR commented on / decided a request) live in the request's thread, not here
+  const load = useCallback(() => { loadMyAnnouncements().then(l => setList(l.filter(a => !isAlert(a)))).catch(() => setList([])) }, [])
   useEffect(() => {
     load()
     window.addEventListener(ANNOUNCEMENTS_CHANGED, load)

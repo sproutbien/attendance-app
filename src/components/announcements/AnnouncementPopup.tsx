@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BellRing, CalendarClock, ClipboardCheck, ExternalLink, Megaphone } from 'lucide-react'
-import { defaultLinkLabel, fmtWhen, linkify, minutesUntil } from '../../lib/announcements'
+import { defaultLinkLabel, fmtWhen, isAlert, linkify, minutesUntil } from '../../lib/announcements'
 import type { MyAnnouncement } from '../../lib/announcements'
 import '../../styles/announcements.css'
 
@@ -24,7 +24,7 @@ export function AnnouncementCard({ a, reminder, now, actions, more }: {
 }) {
   const mins = a.event_at ? minutesUntil(a.event_at, now) : null
   const soon = mins != null && mins <= 60 && new Date(a.event_at!).getTime() > now
-  const alert = a.kind === 'admin_alert'
+  const alert = isAlert(a)
   return (
     <div className="an-pop" role="document">
       <div className={`an-pop-band${reminder || alert ? ' is-reminder' : ''}`}>
@@ -32,7 +32,7 @@ export function AnnouncementCard({ a, reminder, now, actions, more }: {
           {alert ? <ClipboardCheck size={22} /> : reminder ? <BellRing size={22} /> : <Megaphone size={22} />}
         </span>
         <div>
-          <p className="an-pop-kicker">{alert ? 'Needs your action' : reminder ? 'Reminder' : 'Important message'}</p>
+          <p className="an-pop-kicker">{a.kind === 'admin_alert' ? 'Needs your action' : alert ? 'Update on your request' : reminder ? 'Reminder' : 'Important message'}</p>
           <p className="an-pop-from">{alert ? '' : 'From '}{a.sender_name}{!reminder && a.send_at ? ` · ${fmtWhen(a.send_at, new Date(now))}` : ''}</p>
         </div>
       </div>
@@ -65,7 +65,7 @@ export default function AnnouncementPopup({ a, reminder, more, onDone }: {
 }) {
   const btn = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
-  const alert = a.kind === 'admin_alert' && !!a.app_path
+  const alert = isAlert(a) && !!a.app_path
   useEffect(() => {
     btn.current?.focus({ preventScroll: true })
     const prev = document.body.style.overflow
@@ -85,7 +85,7 @@ export default function AnnouncementPopup({ a, reminder, more, onDone }: {
         actions={alert ? (
           <>
             <button ref={btn} type="button" className="an-btn an-btn-primary" onClick={() => { onDone(); navigate(a.app_path!) }}>
-              <ClipboardCheck size={17} aria-hidden="true" /> Review
+              <ClipboardCheck size={17} aria-hidden="true" /> {a.kind === 'admin_alert' ? 'Review' : 'View request'}
             </button>
             <button type="button" className="an-btn" onClick={onDone}>Later</button>
           </>

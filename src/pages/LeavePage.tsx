@@ -9,6 +9,7 @@ import { useHolidayDates, useLeaveBalances, useLeaveCapPreview } from '../hooks/
 import LeaveBalanceCards from '../components/LeaveBalanceCards'
 import ChoiceHolidayCard from '../components/ChoiceHolidayCard'
 import OtherRequests from '../components/OtherRequests'
+import RequestThread from '../components/requests/RequestThread'
 import { LEAVE_BACKDATE_DAYS, LEAVE_TYPE_LABELS, addDays, bookableAsOf, earliestLeaveDate, bookableDays, coversToday, daysLabel, findLeaveClash, fmtDays, fmtLeaveSpan, isMonthCapped, workingDays } from '../lib/leave'
 import { localDate, monthLabel } from '../lib/calendar'
 import { canCancel, cancelDeadline, leaveLength, sameDayLeaveBlock } from '../lib/halfDay'
@@ -635,6 +636,7 @@ function RequestRow({ r, shift, today, todayCancel, autoOpen, docs, onDocsChange
               ? <> · Today’s leave can be cancelled until you check in</>
               : cancellable && <> · Can be cancelled until {fmtDeadline(cancelDeadline(shift, r))}</>}
           </div>
+          <RequestThread type="leave" id={r.id} status={r.status} viewer="employee" />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem', flexShrink: 0 }}>
           <span style={{

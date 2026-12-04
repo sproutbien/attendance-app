@@ -4,6 +4,7 @@ import { localDate } from '../lib/calendar'
 import { LEAVE_CHANGED } from './useLeaveQueue'
 import type { PermissionRequest, Shift, ShiftChange } from '../types'
 import { errorText } from '../lib/errors'
+import { commentsChanged } from '../lib/requestComments'
 
 // One-day shift changes and permissions (migration 042)
 
@@ -95,6 +96,7 @@ export function useRequestQueue() {
     await refresh()
     setBusy(prev => { const s = new Set(prev); s.delete(key); return s })
     window.dispatchEvent(new Event(LEAVE_CHANGED))   // refresh the nav badges
+    commentsChanged()                                 // a decision note lands in the thread
     return errorText(error) ?? null
   }
 

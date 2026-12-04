@@ -9,6 +9,8 @@ import { REQUEST_STATUS, fmtMinutes, fmtPermissionTime, fmtRequestDay, permissio
 import type { PermissionOutcome } from '../../lib/requests'
 import type { useRequestQueue, ShiftChangeRow, PermissionRow } from '../../hooks/useRequests'
 import { useShifts } from '../../hooks/useShifts'
+import RequestThread from './RequestThread'
+import type { RequestType } from '../../lib/requestComments'
 import type { AttendanceRecord, RequestStatus } from '../../types'
 
 type Queue = ReturnType<typeof useRequestQueue>
@@ -30,7 +32,7 @@ export function ShiftChangesTab({ q }: { q: Queue }) {
           : pending.length === 0 ? <p style={empty}>All caught up. No shift changes waiting.</p>
           : <div style={{ display: 'grid', gap: '0.875rem' }}>
               {pending.map(c => (
-                <Pending key={c.id} who={c.employee?.full_name ?? '—'} dept={c.employee?.department ?? null} date={c.date}
+                <Pending key={c.id} type="shift_change" id={c.id} who={c.employee?.full_name ?? '—'} dept={c.employee?.department ?? null} date={c.date}
                   what={<><b>{name(c.shift_id)}</b> shift instead of <b>{name(c.from_shift_id)}</b>{shifts.shifts.find(s => s.id === c.shift_id) && <span style={{ color: '#64748b' }}> ({shiftHours(shifts.shifts.find(s => s.id === c.shift_id)!)})</span>}</>}
                   reason={c.reason} busy={q.busy.has(c.id)} onReview={(ok, note) => q.reviewShift(c.id, ok, note)} />
               ))}
@@ -149,7 +151,7 @@ export function PermissionsTab({ q }: { q: Queue }) {
           : pending.length === 0 ? <p style={empty}>All caught up. No permissions waiting.</p>
           : <div style={{ display: 'grid', gap: '0.875rem' }}>
               {pending.map(p => (
-                <Pending key={p.id} who={p.employee?.full_name ?? '—'} dept={p.employee?.department ?? null} date={p.date}
+                <Pending key={p.id} type="permission" id={p.id} who={p.employee?.full_name ?? '—'} dept={p.employee?.department ?? null} date={p.date}
                   what={<><b>{fmtPermissionTime(p)}</b> ({fmtMinutes(permissionMinutes(p))}), to be made up the same day</>}
                   reason={p.reason} busy={q.busy.has(p.id)} onReview={(ok, note) => q.reviewPermission(p.id, ok, note)} />
               ))}
@@ -267,13 +269,19 @@ function Outcome({ o }: { o: PermissionOutcome }) {
 
 // ── Shared ──────────────────────────────────────────────────
 
-function Pending({ who, dept, date, what, reason, busy, onReview }: {
+function Pending({ type, id, who, dept, date, what, reason, busy, onReview }: {
+  type: RequestType; id: string
   who: string; dept: string | null; date: string; what: React.ReactNode; reason: string; busy: boolean
   onReview: (approve: boolean, note: string) => Promise<string | null>
 }) {
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const act = async (ok: boolean) => { setError(null); const err = await onReview(ok, note); if (err) setError(err) }
+  const act = async (ok: boolean) => {
+    setError(null)
+    if (!ok && !note.trim()) return setError('Add a note saying why it was rejected.')
+    const err = await onReview(ok, note)
+    if (err) setError(err)
+  }
   return (
     <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: '0.875rem 1rem' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -281,9 +289,10 @@ function Pending({ who, dept, date, what, reason, busy, onReview }: {
         <span style={{ marginLeft: 'auto', fontSize: '0.875rem', fontWeight: 600, color: '#334155' }}>{fmtRequestDay(date)}</span>
       </div>
       <div style={{ fontSize: '0.875rem', color: '#334155', margin: '0.25rem 0' }}>{what}</div>
-      <div style={{ fontSize: '0.8125rem', color: '#64748b', marginBottom: '0.625rem' }}>Reason: {reason}</div>
+      <div style={{ fontSize: '0.8125rem', color: '#64748b' }}>Reason: {reason}</div>
+      <div style={{ marginBottom: '0.625rem' }}><RequestThread type={type} id={id} status="pending" viewer="admin" /></div>
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <input value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Note to the employee (optional)" aria-label="Note" style={{ ...input, flex: '1 1 220px', width: 'auto' }} />
+        <input value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Note to the employee (needed to reject)" aria-label="Note" style={{ ...input, flex: '1 1 220px', width: 'auto' }} />
         <button type="button" disabled={busy} onClick={() => act(true)} style={{ ...primary, background: '#16a34a' }}>Approve</button>
         <button type="button" disabled={busy} onClick={() => act(false)} style={{ ...ghost, color: '#dc2626', borderColor: '#fecaca' }}>Reject</button>
       </div>

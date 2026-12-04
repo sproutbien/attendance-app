@@ -15,6 +15,7 @@ import { LeaveDocsPanel } from '../../components/LeaveDocuments'
 import { useLeaveDocuments } from '../../hooks/useLeaveDocuments'
 import { takesDocuments } from '../../lib/leaveDocs'
 import type { LeaveDocument } from '../../types'
+import RequestThread from '../../components/requests/RequestThread'
 
 function fmtDate(iso: string) {
   return new Date(iso + 'T00:00:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
@@ -163,8 +164,8 @@ export default function AdminLeavePage() {
                 docs={docs.byLeave.get(r.id) ?? []}
                 onDocsChanged={docs.reload}
                 isActioning={actioning.has(r.id)}
-                onApprove={() => approve(r.id)}
-                onReject={() => reject(r.id)}
+                onApprove={note => approve(r.id, note)}
+                onReject={note => reject(r.id, note)}
               />
             ))}
           </div>
@@ -238,9 +239,17 @@ function PendingCard({
   docs: LeaveDocument[]
   onDocsChanged: () => void
   isActioning: boolean
-  onApprove: () => void
-  onReject: () => void
+  onApprove: (note: string) => Promise<string | null>
+  onReject: (note: string) => Promise<string | null>
 }) {
+  const [note, setNote] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  async function decide(ok: boolean) {
+    setError(null)
+    if (!ok && !note.trim()) return setError('Add a note saying why it was rejected.')
+    const err = ok ? await onApprove(note) : await onReject(note)
+    if (err) setError(err)
+  }
   return (
     <div style={{
       border: '1px solid #e2e8f0',
@@ -273,11 +282,22 @@ function PendingCard({
         <div style={{ color: '#94a3b8', fontSize: '0.75rem' }}>
           Submitted {fmtDate(r.requested_at.slice(0, 10))}
         </div>
+        <RequestThread type="leave" id={r.id} status={r.status} viewer="admin" />
+        <input
+          type="text"
+          value={note}
+          onChange={e => setNote(e.target.value)}
+          maxLength={1000}
+          placeholder="Note to the employee (needed to reject)"
+          aria-label="Note to the employee"
+          style={{ marginTop: '0.625rem', width: '100%', maxWidth: 480, boxSizing: 'border-box', padding: '0.5rem 0.75rem', border: '1px solid #d1d5db', borderRadius: 8, fontSize: '0.875rem', fontFamily: 'inherit' }}
+        />
+        {error && <p style={{ margin: '0.375rem 0 0', color: '#dc2626', fontSize: '0.875rem' }}>{error}</p>}
       </div>
 
       <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0, alignItems: 'center' }}>
         <button
-          onClick={onReject}
+          onClick={() => decide(false)}
           disabled={isActioning}
           style={{
             padding: '0.5rem 1.125rem',
@@ -294,7 +314,7 @@ function PendingCard({
           Reject
         </button>
         <button
-          onClick={onApprove}
+          onClick={() => decide(true)}
           disabled={isActioning}
           style={{
             padding: '0.5rem 1.125rem',
@@ -384,6 +404,7 @@ function HistoryRow({ request: r, docs, onDocsChanged }: { request: LeaveRequest
           {r.reviewed_at && <> · {decided} {fmtDate(r.reviewed_at.slice(0, 10))}</>}
           {r.cancelled_at && <> · Cancelled by employee {fmtDateTime(r.cancelled_at)}</>}
         </div>
+        <RequestThread type="leave" id={r.id} status={r.status} viewer="admin" compact />
       </div>
       <span style={{
         flexShrink: 0,

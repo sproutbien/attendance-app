@@ -107,3 +107,23 @@ Setup:
 
 Phone notifications for alerts go out with the every-minute job (step 4), so they can take up to a minute. With the
 app open, the pop-up shows within a few seconds.
+
+## Comments on requests (migration 055)
+
+Leave, attendance corrections, shift changes and permissions each have a **Comments** thread, on the admin pages and
+on the employee's own Leave page and Dashboard.
+
+- **Admins** can comment any time, before or while deciding. Each comment is either **Visible to employee** or an
+  **Internal note**, which only admins see (it shows in amber).
+- **Employees** see the thread and can reply while the request is pending. They never see internal notes.
+- **Deciding:** each request has a "Note to the employee" box. It's optional when approving and **required when
+  rejecting**. The note goes into the thread with an Approved / Rejected tag. Leave now has this box too.
+- **Tags** show who the conversation is waiting on: *Waiting for employee* or *Employee replied* (admins), and
+  *HR is waiting for your reply* (employee).
+- **Notifications:** same pop-up, chime and phone notification as the alerts above.
+  - Admin comment visible to the employee, or a decision with a note → the employee ("Update on your request").
+  - Employee reply → every admin. It disappears once an admin replies or decides.
+  Internal notes notify nobody.
+
+Setup: run `supabase/migrations/055_request_comments.sql` (after 053 and 054). Notes already written on corrections,
+shift changes and permissions are copied into their threads. Until 055 is run, employees keep seeing the old note.

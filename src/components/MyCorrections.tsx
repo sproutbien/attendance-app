@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ClipboardPen } from 'lucide-react'
 import type { AttendanceCorrection } from '../types'
 import { CORRECTION_WINDOW_DAYS, fmtClockTime } from '../lib/corrections'
+import RequestThread from './requests/RequestThread'
 
 const STATUS: Record<AttendanceCorrection['status'], { label: string; cls: string }> = {
   pending:  { label: 'Pending',  cls: 's-late' },
@@ -57,7 +58,7 @@ export default function MyCorrections({ corrections, onWithdraw }: {
                   {adjusted && <em> (adjusted by admin)</em>}
                 </span>
                 <span className="sb-corr-reason">{c.reason}</span>
-                {c.admin_note && <span className="sb-corr-note">Admin: {c.admin_note}</span>}
+                <RequestThread type="correction" id={c.id} status={c.status} viewer="employee" fallbackNote={c.admin_note} />
               </div>
               <div className="sb-corr-side">
                 <span className={`sb-status ${s.cls}`}><i />{s.label}</span>

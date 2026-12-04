@@ -7,6 +7,7 @@ import { useMyShift } from '../hooks/useShifts'
 import { localDate } from '../lib/calendar'
 import { shiftHours } from '../lib/shifts'
 import { REQUEST_STATUS, fmtMinutes, fmtPermissionTime, fmtRequestDay, permissionMinutes } from '../lib/requests'
+import RequestThread from './requests/RequestThread'
 import type { RequestStatus } from '../types'
 
 type Data = ReturnType<typeof useMyRequests>
@@ -142,7 +143,7 @@ function PermissionForm({ data, today, onDone }: { data: Data; today: string; on
 }
 
 function RequestRow({ row: r, today, onCancel }: {
-  row: { kind: 'shift' | 'permission'; date: string; status: RequestStatus; note: string | null; reason: string; title: string }
+  row: { kind: 'shift' | 'permission'; id: string; date: string; status: RequestStatus; note: string | null; reason: string; title: string }
   today: string
   onCancel: () => Promise<string | null>
 }) {
@@ -164,7 +165,10 @@ function RequestRow({ row: r, today, onCancel }: {
       </div>
       <div style={{ marginLeft: 23, color: 'var(--text, #2c4234)' }}>{r.title}</div>
       <div style={{ marginLeft: 23, fontSize: '0.8125rem', color: 'var(--text-muted, #5b6f61)' }}>
-        {r.reason}{r.note && <> · <b>Admin:</b> {r.note}</>}
+        {r.reason}
+      </div>
+      <div style={{ marginLeft: 23 }}>
+        <RequestThread type={r.kind === 'shift' ? 'shift_change' : 'permission'} id={r.id} status={r.status} viewer="employee" fallbackNote={r.note} />
       </div>
       {error && <p style={{ ...errText, marginLeft: 23 }}>{error}</p>}
     </li>

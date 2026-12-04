@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import type { AttendanceCorrection } from '../types'
 import { LEAVE_CHANGED } from './useLeaveQueue'
 import { errorText } from '../lib/errors'
+import { commentsChanged } from '../lib/requestComments'
 
 export type CorrectionWithEmployee = AttendanceCorrection & {
   employee: { full_name: string; department: string | null }
@@ -33,6 +34,7 @@ export function useCorrectionQueue() {
     await refresh()
     setActioning(prev => { const s = new Set(prev); s.delete(id); return s })
     window.dispatchEvent(new Event(LEAVE_CHANGED))  // refresh the nav badges
+    commentsChanged()                                // a decision note lands in the thread
     return errorText(error) ?? null
   }
 

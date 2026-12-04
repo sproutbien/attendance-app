@@ -6,6 +6,7 @@ import type { CorrectionWithEmployee } from '../../hooks/useCorrectionQueue'
 import { fmtClockTime, fromTimeInput, toTimeInput } from '../../lib/corrections'
 import { useRequestQueue } from '../../hooks/useRequests'
 import { PermissionsTab, ShiftChangesTab } from '../../components/requests/AdminRequestTabs'
+import RequestThread from '../../components/requests/RequestThread'
 
 function fmtDay(date: string) {
   return new Date(date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -133,6 +134,7 @@ function PendingCorrection({ request: r, busy, onApprove, onReject }: {
 
   async function handleReject() {
     setError(null)
+    if (!note.trim()) return setError('Add a note saying why it was rejected.')
     const err = await onReject(r.id, note)
     if (err) setError(err)
   }
@@ -173,12 +175,14 @@ function PendingCorrection({ request: r, busy, onApprove, onReject }: {
         </tbody>
       </table>
 
+      <div style={{ marginBottom: '0.75rem' }}><RequestThread type="correction" id={r.id} status={r.status} viewer="admin" /></div>
+
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="text"
           value={note}
           onChange={e => setNote(e.target.value)}
-          placeholder="Note to employee (optional)"
+          placeholder="Note to the employee (needed to reject)"
           style={{ flex: 1, minWidth: 200, padding: '0.5rem 0.75rem', border: '1px solid #d1d5db', borderRadius: 8, fontSize: '0.875rem', fontFamily: 'inherit' }}
         />
         <button onClick={handleReject} disabled={busy} style={{ ...actionBtn, border: '1px solid #fecaca', background: '#fff', color: '#dc2626' }}>
@@ -220,6 +224,7 @@ function HistoryRow({ request: r }: { request: CorrectionWithEmployee }) {
           Requested {new Date(r.requested_at).toLocaleDateString()}
           {r.reviewed_at && <> · {s.label} {new Date(r.reviewed_at).toLocaleDateString()}</>}
         </div>
+        <RequestThread type="correction" id={r.id} status={r.status} viewer="admin" compact />
       </div>
       <span style={{ flexShrink: 0, padding: '2px 10px', borderRadius: 99, background: s.bg, color: s.text, fontWeight: 600, fontSize: '0.8125rem' }}>
         {s.label}

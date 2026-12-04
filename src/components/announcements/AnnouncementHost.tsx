@@ -3,11 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../lib/supabase'
 import {
-  ANNOUNCEMENTS_CHANGED, loadMyAnnouncements, markAnnouncementSeen, nextPopup, nextWake, playChime, unlockSoundOnInteraction,
+  ANNOUNCEMENTS_CHANGED, isAlert, loadMyAnnouncements, markAnnouncementSeen, nextPopup, nextWake, playChime, unlockSoundOnInteraction,
 } from '../../lib/announcements'
 import type { MyAnnouncement } from '../../lib/announcements'
 import { registerServiceWorker } from '../../lib/push'
 import AnnouncementPopup from './AnnouncementPopup'
+import { commentsChanged } from '../../lib/requestComments'
+import { LEAVE_CHANGED } from '../../hooks/useLeaveQueue'
 
 const POLL_MS = 30_000
 
@@ -33,6 +35,7 @@ export default function AnnouncementHost() {
   const navigate = useNavigate()
   const [tick, setTick] = useState(0)          // re-evaluates what's due when a reminder time arrives
   const chimed = useRef(new Set<string>())
+  const knownAlerts = useRef<Set<string> | null>(null)
   const loading = useRef(false)
 
   useEffect(startOnce, [])
@@ -40,7 +43,17 @@ export default function AnnouncementHost() {
   const load = useCallback(async () => {
     if (!employee || loading.current) return
     loading.current = true
-    try { setList(await loadMyAnnouncements()) } catch { /* migration 051 not run yet, or offline: try again later */ }
+    try {
+      const fresh = await loadMyAnnouncements()
+      setList(fresh)
+      // A new request alert: open comment threads and the nav badges catch up straight away
+      const ids = fresh.filter(isAlert).map(a => a.id)
+      if (knownAlerts.current && ids.some(id => !knownAlerts.current!.has(id))) {
+        commentsChanged()
+        window.dispatchEvent(new Event(LEAVE_CHANGED))
+      }
+      knownAlerts.current = new Set(ids)
+    } catch { /* migration 051 not run yet, or offline: try again later */ }
     loading.current = false
   }, [employee])
 
@@ -113,7 +126,7 @@ export default function AnnouncementHost() {
   }, [list, tick])
 
   // Opened from an admin alert's notification: the page is already open, so just mark it seen
-  const forcedAlert = forced ? list.find(a => a.id === forced.id && a.kind === 'admin_alert') : undefined
+  const forcedAlert = forced ? list.find(a => a.id === forced.id && isAlert(a)) : undefined
   useEffect(() => {
     if (!forcedAlert) return
     setForced(null)
@@ -130,7 +143,7 @@ export default function AnnouncementHost() {
   useEffect(() => {
     if (!key || !due || forcedItem || chimed.current.has(key)) return
     chimed.current.add(key)
-    playChime(due.reminder || due.item.kind === 'admin_alert')   // alerts use the louder chime
+    playChime(due.reminder || isAlert(due.item))   // alerts use the louder chime
     if (document.visibilityState === 'hidden') {
       const original = document.title
       let on = false
