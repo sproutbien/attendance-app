@@ -72,7 +72,7 @@ export function useMonthlyReport(yearMonth: string) {
         // Current staff, plus anyone whose last working day falls in or after this month (final pay)
         supabase
           .from('employees')
-          .select('id, full_name, email, department, monthly_salary, status, last_working_day, joining_date')
+          .select('id, full_name, email, department, monthly_salary, status, last_working_day, joining_date, role')
           .or(`status.in.(${TRACKED_STATUSES.join(',')}),last_working_day.gte.${start}`)
           .is('deleted_at', null)
           .order('full_name'),
@@ -125,7 +125,8 @@ export function useMonthlyReport(yearMonth: string) {
       }
 
       const monthEnd = monthDates(yearMonth).slice(-1)[0]
-      const result: EmployeeSummary[] = (employees ?? []).filter(emp => (!emp.joining_date || emp.joining_date <= monthEnd) && !superadmins.has(emp.id)).map(emp => {
+      // Admins and the superadmin don't check in, so they're left out
+      const result: EmployeeSummary[] = (employees ?? []).filter(emp => (!emp.joining_date || emp.joining_date <= monthEnd) && emp.role !== 'admin' && !superadmins.has(emp.id)).map(emp => {
         const t = tally.get(emp.id) ?? empty()
         const lwd = emp.last_working_day as string | null
         const joined = emp.joining_date as string | null

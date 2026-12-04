@@ -26,7 +26,7 @@ export function useAdminAttendance(selectedDate: string) {
       const [{ data: employees, error: empErr }, { data: records, error: recErr }, superadmins] = await Promise.all([
         supabase
           .from('employees')
-          .select('id, full_name, department, photo_path, status, joining_date')
+          .select('id, full_name, department, photo_path, status, joining_date, role')
           .in('status', TRACKED_STATUSES)
           .order('full_name'),
         supabase
@@ -46,9 +46,9 @@ export function useAdminAttendance(selectedDate: string) {
 
       const recordMap = new Map((records ?? []).map(r => [r.employee_id, r]))
 
-      // People who haven't joined yet aren't expected in; the superadmin never checks in
-      const joined = (employees ?? []).filter(e => (!e.joining_date || e.joining_date <= selectedDate) && !superadmins.has(e.id))
-      const combined: AdminAttendanceRow[] = joined.map(({ status, joining_date: _joining, ...emp }) => {
+      // People who haven't joined yet aren't expected in; admins and the superadmin don't check in
+      const joined = (employees ?? []).filter(e => (!e.joining_date || e.joining_date <= selectedDate) && e.role !== 'admin' && !superadmins.has(e.id))
+      const combined: AdminAttendanceRow[] = joined.map(({ status, joining_date: _joining, role: _role, ...emp }) => {
         const record = recordMap.get(emp.id) ?? null
         return {
           employee: emp,

@@ -66,7 +66,7 @@ export function useWeekOverview() {
 
     Promise.all([
       supabase.from('employees')
-        .select('id, full_name, photo_path, joining_date, status')
+        .select('id, full_name, photo_path, joining_date, status, role')
         .in('status', TRACKED_STATUSES).order('full_name'),
       supabase.from('attendance_records')
         .select('employee_id, date, status')
@@ -80,7 +80,7 @@ export function useWeekOverview() {
       const err = errorText(emp.error ?? att.error) ?? hol.error
       if (err) { setError(err); return }
 
-      const people = (emp.data ?? []) as (OverviewPerson & { status: Employee['status'] })[]
+      const people = (emp.data ?? []) as (OverviewPerson & { status: Employee['status']; role: Employee['role'] })[]
       const records = new Map<string, AttendanceRecord['status']>()
       for (const r of (att.data ?? []) as { employee_id: string; date: string; status: AttendanceRecord['status'] }[]) {
         records.set(`${r.employee_id}|${r.date}`, r.status)
@@ -94,7 +94,7 @@ export function useWeekOverview() {
         if (off) return day
         for (const p of people) {
           if (p.joining_date && p.joining_date > date) continue
-          if (superadmins.has(p.id)) continue   // never checks in (still listed for birthdays)
+          if (p.role === 'admin' || superadmins.has(p.id)) continue   // admins don't check in (still listed for birthdays)
           const status = records.get(`${p.id}|${date}`) ?? (p.status === 'on_long_leave' ? 'on_leave' : 'absent')
           if (status === 'present') day.on_time++
           else if (status === 'late') { day.late++; lateDates.set(p.id, [...(lateDates.get(p.id) ?? []), date]) }
