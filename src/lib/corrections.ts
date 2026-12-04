@@ -29,9 +29,11 @@ export function fromTimeInput(date: string, time: string) {
 }
 
 /**
- * A check-in / check-out time on the shift that starts on `date` (migration 056): from 6 hours
- * before the start to 18 hours after it, so a night shift's 6:00 AM check-out is the next morning.
- * Without the shift, a check-out at or before the check-in is taken as the next day.
+ * Check-in / check-out times for the attendance day `date` (migrations 056, 057).
+ * The check-in sits on the shift that starts that day: from 6 hours before its start to 18 hours after,
+ * so a night shift's 12:30 AM late check-in is the next morning. The check-out is the first time after
+ * the check-in: 6:00 AM after a 10:00 PM check-in is the next morning, even when the person's shift for
+ * that day was a day shift (shifts can only be assigned from today on, so past nights may show the old one).
  */
 export function shiftTimes(date: string, checkIn: string, checkOut: string, shift?: Pick<Shift, 'start_time'> | null) {
   const place = (time: string) => {
@@ -42,8 +44,13 @@ export function shiftTimes(date: string, checkIn: string, checkOut: string, shif
     return d
   }
   const inAt = place(checkIn)
-  const outAt = place(checkOut)
-  if (!shift && inAt && outAt && outAt <= inAt) outAt.setDate(outAt.getDate() + 1)
+  let outAt = place(checkOut)
+  if (inAt && checkOut) {
+    // The first moment at that clock time after the check-in
+    outAt = new Date(inAt)
+    outAt.setHours(0, minutesOf(checkOut), 0, 0)
+    if (outAt <= inAt) outAt.setDate(outAt.getDate() + 1)
+  }
   return { checkIn: inAt?.toISOString() ?? null, checkOut: outAt?.toISOString() ?? null }
 }
 
