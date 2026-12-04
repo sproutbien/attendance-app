@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import type { AttendanceCorrection } from '../types'
 import { LEAVE_CHANGED } from './useLeaveQueue'
+import { errorText } from '../lib/errors'
 
 export type CorrectionWithEmployee = AttendanceCorrection & {
   employee: { full_name: string; department: string | null }
@@ -32,7 +33,7 @@ export function useCorrectionQueue() {
     await refresh()
     setActioning(prev => { const s = new Set(prev); s.delete(id); return s })
     window.dispatchEvent(new Event(LEAVE_CHANGED))  // refresh the nav badges
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   /** checkIn / checkOut: ISO or null to keep the recorded time. */

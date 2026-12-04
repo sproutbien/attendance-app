@@ -18,6 +18,7 @@ import { daysUntil, notStartedYet, relativeDays } from '../../lib/onboarding'
 import { supabase } from '../../lib/supabase'
 import { card, errorBox, ghostBtn, hintStyle, inputStyle, primaryBtn, successBox } from '../../components/employees/styles'
 import type { Employee } from '../../types'
+import { friendlyError } from '../../lib/errors'
 
 /** Admin: one employee's full profile, photo and HR notes. */
 export default function AdminEmployeeProfilePage() {
@@ -218,7 +219,7 @@ function ProbationValue({ employee: e, onConfirmed }: { employee: Employee; onCo
     const { error } = await supabase.rpc('confirm_probation', { p_employee: e.id })
     setBusy(false)
     setAsking(false)
-    if (error) setErr(error.message)
+    if (error) setErr(friendlyError(error))
     else onConfirmed()
   }
 
@@ -253,7 +254,7 @@ function PhotoPicker({ employee, dim, onChanged }: { employee: Employee; dim: bo
       await savePhoto(employee, file)
       onChanged()
     } catch (x) {
-      setErr((x as Error).message)
+      setErr(friendlyError(x))
     }
     setBusy(false)
   }

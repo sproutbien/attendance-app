@@ -1,3 +1,4 @@
+import { friendlyError } from '../../lib/errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cake, Check, ImagePlus, Lock, PartyPopper, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -148,7 +149,7 @@ function SignCard({ card, onSaved }: { card: TeamCelebration; onSaved: () => voi
       setPhoto(undefined)
       setEditing(false)
       onSaved()
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) { setError(friendlyError(e)) }
     setBusy(false)
   }
 
@@ -157,7 +158,7 @@ function SignCard({ card, onSaved }: { card: TeamCelebration; onSaved: () => voi
     setBusy(true)
     setError(null)
     try { await removeMyWish(card.celebration_id); setMessage(''); setPhoto(undefined); setEditing(true); onSaved() }
-    catch (e) { setError((e as Error).message) }
+    catch (e) { setError(friendlyError(e)) }
     setBusy(false)
   }
 

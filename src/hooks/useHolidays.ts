@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { daysInMonth } from '../lib/calendar'
+import { friendlyError, errorText } from '../lib/errors'
 
 export type Holiday = { date: string; name: string }
 
@@ -18,7 +19,7 @@ export function useHolidays(yearMonth: string) {
       .gte('date', `${yearMonth}-01`)
       .lte('date', `${yearMonth}-${String(daysInMonth(yearMonth)).padStart(2, '0')}`)
       .order('date')
-    return { data: (data ?? []) as Holiday[], error: error?.message ?? null }
+    return { data: (data ?? []) as Holiday[], error: errorText(error) ?? null }
   }, [yearMonth])
 
   useEffect(() => {
@@ -42,12 +43,12 @@ export function useHolidays(yearMonth: string) {
       setHolidays(refreshed.data)
     }
     setSaving(false)
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   async function remove(date: string): Promise<string | null> {
     const { error } = await supabase.from('public_holidays').delete().eq('date', date)
-    if (error) return error.message
+    if (error) return friendlyError(error)
     setHolidays(prev => prev.filter(h => h.date !== date))
     return null
   }

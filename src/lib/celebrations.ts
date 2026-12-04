@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { friendlyError } from './errors'
 
 /**
  * Birthdays and work anniversaries (migration 047).
@@ -102,19 +103,19 @@ export function repeatBetween(date: string | null, from: string, to: string): st
 
 export async function loadTeamCelebrations(): Promise<TeamCelebration[]> {
   const { data, error } = await supabase.rpc('team_celebrations')
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   return (data ?? []) as TeamCelebration[]
 }
 
 export async function loadMyCelebrations(): Promise<MyCelebration[]> {
   const { data, error } = await supabase.rpc('my_celebrations')
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   return (data ?? []) as MyCelebration[]
 }
 
 export async function loadThanks(): Promise<Thanks[]> {
   const { data, error } = await supabase.rpc('my_thanks')
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   return (data ?? []) as Thanks[]
 }
 
@@ -142,7 +143,7 @@ export async function signCard(opts: {
   const { data: id, error } = await supabase.rpc('open_celebration', {
     p_employee: opts.employeeId, p_kind: opts.kind, p_occasion: opts.occasionDate,
   })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   const celebrationId = id as string
 
   let photoPath = opts.currentPhoto
@@ -150,7 +151,7 @@ export async function signCard(opts: {
     const blob = await shrinkPhoto(opts.photo)
     const path = `${celebrationId}/${opts.authorId}/${crypto.randomUUID()}.jpg`
     const { error: upErr } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: 'image/jpeg' })
-    if (upErr) throw new Error(`The photo didn’t upload: ${upErr.message}`)
+    if (upErr) throw new Error(`The photo didn’t upload: ${friendlyError(upErr)}`)
     photoPath = path
   } else if (opts.photo === null) {
     photoPath = null
@@ -161,7 +162,7 @@ export async function signCard(opts: {
   })
   if (signErr) {
     if (opts.photo && photoPath) await supabase.storage.from(PHOTO_BUCKET).remove([photoPath])
-    throw new Error(signErr.message)
+    throw new Error(friendlyError(signErr))
   }
   // The old photo is no longer used
   if (opts.currentPhoto && opts.currentPhoto !== photoPath) {
@@ -172,14 +173,14 @@ export async function signCard(opts: {
 
 export async function removeMyWish(celebrationId: string) {
   const { data, error } = await supabase.rpc('remove_my_wish', { p_celebration: celebrationId })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   if (data) await supabase.storage.from(PHOTO_BUCKET).remove([data as string])
 }
 
 /** Admins: take a photo (or the whole message) off a card. */
 export async function adminRemoveWish(wishId: string, photoOnly: boolean) {
   const { data, error } = await supabase.rpc('admin_remove_wish', { p_wish: wishId, p_photo_only: photoOnly })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   if (data) await supabase.storage.from(PHOTO_BUCKET).remove([data as string])
 }
 

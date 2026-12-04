@@ -5,6 +5,7 @@ import { addDays } from '../lib/leave'
 import { loadHolidays } from '../lib/holidays'
 import type { HolidayCalendar } from '../lib/holidays'
 import type { AttendanceRecord, LeaveRequest } from '../types'
+import { errorText } from '../lib/errors'
 
 /** How far ahead "this week" looks, today included. */
 export const WEEK_DAYS = 7
@@ -49,7 +50,7 @@ export function useTeamNow() {
       supabase.from('permission_requests').select('id', count).eq('status', 'pending'),
     ]).then(([lv, hol, att, leave, cancelledLeave, corr, shift, perm]) => {
       if (cancelled) return
-      const err = (lv.error ?? att.error ?? leave.error)?.message ?? hol.error
+      const err = errorText(lv.error ?? att.error ?? leave.error) ?? hol.error
       if (err) { setError(err); return }
       setData({
         today,

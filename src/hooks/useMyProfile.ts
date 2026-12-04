@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { errorText } from '../lib/errors'
 
 export type Manager = { full_name: string; designation: string | null; photo_path: string | null; email: string; phone: string | null }
 export type ContactDraft = { phone: string | null; ec_name: string; ec_relation: string; ec_phone: string }
@@ -17,7 +18,7 @@ export function useMyProfile(employeeId: string | undefined) {
     const { error } = await supabase.rpc('update_my_contact', {
       p_phone: c.phone, p_ec_name: c.ec_name, p_ec_relation: c.ec_relation, p_ec_phone: c.ec_phone,
     })
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return { manager, saveContact }

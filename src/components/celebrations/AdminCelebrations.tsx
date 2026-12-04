@@ -12,6 +12,7 @@ import {
 } from '../../lib/celebrations'
 import type { CelebrationKind } from '../../lib/celebrations'
 import type { Employee } from '../../types'
+import { friendlyError } from '../../lib/errors'
 import '../../styles/celebrations.css'
 
 type Person = Pick<Employee, 'id' | 'full_name' | 'photo_path' | 'designation'>
@@ -209,14 +210,14 @@ export function WishModal({ occasion, onClose, onSaved }: { occasion: Occasion; 
       })
       onSaved()
       onClose()
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) { setError(friendlyError(e)) }
     setBusy(false)
   }
 
   async function moderate(w: AdminWish, photoOnly: boolean) {
     setBusy(true)
     setError(null)
-    try { await adminRemoveWish(w.id, photoOnly); onSaved() } catch (e) { setError((e as Error).message) }
+    try { await adminRemoveWish(w.id, photoOnly); onSaved() } catch (e) { setError(friendlyError(e)) }
     setBusy(false)
   }
 

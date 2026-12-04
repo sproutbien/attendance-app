@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import AuthShell, { PasswordField, SubmitButton } from '../components/AuthShell'
 import { DEMO_ACCOUNTS, IS_DEMO, type DemoRole } from '../lib/demo'
+import { friendlyError } from '../lib/errors'
 
 type Mode = 'login' | 'forgot'
 
@@ -22,7 +23,7 @@ function oauthErrorFromUrl(): string | null {
   if (code === 'signup_disabled' || /signups? not allowed/i.test(desc ?? '')) {
     return 'There is no Sproutbien account for that Google address. Use the email your admin registered, or log in with your password.'
   }
-  return desc ?? 'Google sign-in did not complete. Please try again.'
+  return desc ? friendlyError({ code, message: desc }) : 'Google sign-in didn’t finish. Please try again.'
 }
 
 function GoogleLogo() {
@@ -68,7 +69,7 @@ export default function LoginPage() {
     setSubmitting(true)
     const { error } = await supabase.auth.signInWithPassword({ email: acc.email, password: acc.password })
     if (error) {
-      setError(error.message)
+      setError(friendlyError(error))
       setSubmitting(false)
     } else {
       navigate(role === 'admin' ? '/admin/attendance' : '/dashboard', { replace: true })
@@ -87,7 +88,7 @@ export default function LoginPage() {
     setSubmitting(true)
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
-      setError(error.message)
+      setError(friendlyError(error))
       setSubmitting(false)
     } else {
       navigate('/dashboard', { replace: true })
@@ -107,7 +108,7 @@ export default function LoginPage() {
       },
     })
     if (error) {
-      setError(error.message)
+      setError(friendlyError(error))
       setSubmitting(false)
     }
   }
@@ -121,7 +122,7 @@ export default function LoginPage() {
       redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}reset-password`,
     })
     setSubmitting(false)
-    if (error) setError(error.message)
+    if (error) setError(friendlyError(error))
     else setNotice(`If an account exists for ${email}, a password reset link is on its way. Check your inbox.`)
   }
 

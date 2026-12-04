@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { LeaveRequest } from '../types'
@@ -53,7 +54,7 @@ export function useLeaveRequests() {
       try {
         voicePath = await uploadVoiceNote(employee.id, voice)
       } catch (e) {
-        setError((e as Error).message)
+        setError(friendlyError(e))
         setSubmitting(false)
         return false
       }
@@ -71,7 +72,7 @@ export function useLeaveRequests() {
     if (error) {
       // Don't leave an orphaned recording behind
       if (voicePath) await supabase.storage.from(VOICE_NOTE_BUCKET).remove([voicePath])
-      setError(error.message)
+      setError(friendlyError(error))
       setSubmitting(false)
       return false
     }
@@ -87,7 +88,7 @@ export function useLeaveRequests() {
   /** Returns an error message, or null on success. */
   async function cancel(id: string): Promise<string | null> {
     const { error } = await supabase.rpc('cancel_leave_request', { p_id: id })
-    if (error) return error.message
+    if (error) return friendlyError(error)
     await fetchRequests()
     return null
   }
@@ -95,7 +96,7 @@ export function useLeaveRequests() {
   /** Cancel today's part of a full-day leave ('today' only, or today 'onward'). Returns an error message or null. */
   async function cancelToday(id: string, mode: 'today' | 'onward'): Promise<string | null> {
     const { error } = await supabase.rpc('cancel_leave_today', { p_id: id, p_mode: mode })
-    if (error) return error.message
+    if (error) return friendlyError(error)
     await fetchRequests()
     return null
   }

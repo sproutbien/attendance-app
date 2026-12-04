@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { LeavePolicy } from '../types'
+import { errorText } from '../lib/errors'
 
 /** The published policy and the signed-in person's acknowledgements. */
 export function useLeavePolicy(employeeId: string | undefined) {
@@ -33,7 +34,7 @@ export function useLeavePolicy(employeeId: string | undefined) {
     acknowledge: async () => {
       const { error } = await supabase.rpc('acknowledge_leave_policy')
       await refresh()
-      return error?.message ?? null
+      return errorText(error) ?? null
     },
   }
 }
@@ -60,7 +61,7 @@ export function useLeavePolicyAdmin() {
   async function save(rules: string, publish: boolean) {
     const { error } = await supabase.rpc('save_leave_policy', { p_rules: rules, p_publish: publish })
     await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return { policy, readBy, loading, save, refresh }

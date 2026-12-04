@@ -3,6 +3,7 @@ import { Copy, KeyRound, RefreshCw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Employee } from '../../types'
 import { errorBox, ghostBtn, hintStyle, inputStyle, modalStyle, overlayStyle, primaryBtn, successBox } from './styles'
+import { friendlyError } from '../../lib/errors'
 
 const MIN_LENGTH = 8
 // No look-alikes (0/O, 1/l/I) so it's easy to read out or type from a message
@@ -35,7 +36,7 @@ export default function ResetPasswordModal({ employee, onDone, onClose }: {
     setError(null)
     const { error } = await supabase.rpc('admin_reset_password', { p_employee: employee.id, p_password: password })
     setSaving(false)
-    if (error) { setError(error.message); return }
+    if (error) { setError(friendlyError(error)); return }
     setDone(true)
     onDone()
   }

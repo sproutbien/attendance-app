@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from '../../lib/errors'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -90,7 +91,7 @@ export default function AdminEmployeesPage() {
     if (!id) return
     setAdding(false)
     const err = data.shift ? await shifts.assign(id, data.shift.id, data.shift.from) : null
-    const onbErr = data.startOnboarding ? (await supabase.rpc('start_onboarding', { p_employee: id })).error?.message : null
+    const onbErr = data.startOnboarding ? errorText((await supabase.rpc('start_onboarding', { p_employee: id })).error) : null
     if (data.startOnboarding) onboarding.refresh()
     flash(err ? `${data.full_name} added, but the shift wasn't set: ${err}`
       : onbErr ? `${data.full_name} added, but the onboarding checklist wasn't started: ${onbErr}`
@@ -99,7 +100,7 @@ export default function AdminEmployeesPage() {
 
   async function handleConfirmProbation(e: Employee) {
     const { error } = await supabase.rpc('confirm_probation', { p_employee: e.id })
-    if (error) return error.message
+    if (error) return friendlyError(error)
     await mgmt.refetch()
     flash(`${e.full_name} is now Active. Noted in their HR notes.`)
     return null

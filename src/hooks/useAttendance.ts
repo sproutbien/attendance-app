@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from '../lib/errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { AttendanceRecord } from '../types'
@@ -89,14 +90,14 @@ export function useAttendance(yearMonth = currentYearMonth()) {
       if (result.error?.code === '23505') result = await fillExisting()
     }
 
-    if (result.error) setError(result.error.message)
+    if (result.error) setError(friendlyError(result.error))
     else {
       setTodayRecord(result.data)
       await fetchMonth()
     }
     checkingIn.current = false
     setIsSubmitting(false)
-    return { record: (result.data ?? null) as AttendanceRecord | null, error: result.error?.message ?? null }
+    return { record: (result.data ?? null) as AttendanceRecord | null, error: errorText(result.error) ?? null }
   }
 
   async function updateToday(changes: Partial<AttendanceRecord>) {
@@ -109,7 +110,7 @@ export function useAttendance(yearMonth = currentYearMonth()) {
       .eq('id', todayRecord.id)
       .select()
       .single()
-    if (error) setError(error.message)
+    if (error) setError(friendlyError(error))
     else {
       setTodayRecord(data)
       await fetchMonth()

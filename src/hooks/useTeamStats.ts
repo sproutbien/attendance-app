@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAll, supabase } from '../lib/supabase'
 import { TRACKING_START, daysInMonth, localDate, shiftMonth } from '../lib/calendar'
@@ -66,7 +67,7 @@ export function useTeamStats(yearMonth: string) {
         supabase.from('shift_changes').select('employee_id, date, shift_id').eq('status', 'approved').gte('date', start).lte('date', end),
       ])
       if (cancelled) return
-      const err = (emp.error ?? rec.error ?? lv.error ?? sh.error ?? asg.error)?.message ?? hol.error
+      const err = errorText(emp.error ?? rec.error ?? lv.error ?? sh.error ?? asg.error) ?? hol.error
       if (err) { setError(err); setLoading(false); return }
       setRaw({
         employees: emp.data ?? [],

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { PushPrompt } from '../components/announcements/MyMessages'
 import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -47,7 +48,7 @@ function Header() {
   async function change(file: File | null) {
     setBusy(true)
     setError(null)
-    try { await savePhoto(e, file); await refreshEmployee() } catch (err) { setError((err as Error).message) }
+    try { await savePhoto(e, file); await refreshEmployee() } catch (err) { setError(friendlyError(err)) }
     setBusy(false)
   }
 
@@ -251,7 +252,7 @@ function PasswordCard() {
     if (check.error) { setBusy(false); return setMsg({ ok: false, text: 'Your current password isn’t right.' }) }
     const { error } = await supabase.auth.updateUser({ password: f.next })
     setBusy(false)
-    if (error) return setMsg({ ok: false, text: error.code === 'same_password' ? 'Choose a password different from your current one.' : error.message })
+    if (error) return setMsg({ ok: false, text: error.code === 'same_password' ? 'Choose a password different from your current one.' : friendlyError(error) })
     setF({ current: '', next: '', confirm: '' })
     setMsg({ ok: true, text: 'Password changed. Use the new one next time you sign in.' })
   }

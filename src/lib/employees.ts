@@ -1,3 +1,4 @@
+import { friendlyError } from './errors'
 import { supabase } from './supabase'
 import type { Employee, EmployeeOptionKind, EmployeeStatus } from '../types'
 import { IS_DEMO } from './demo'
@@ -81,10 +82,10 @@ export async function savePhoto(employee: Pick<Employee, 'id' | 'photo_path'>, f
     // New name each time so browsers don't keep showing the cached old photo
     path = `${employee.id}/${Date.now()}.jpg`
     const { error } = await supabase.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg' })
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(friendlyError(error))
   }
   const { error } = await supabase.rpc('set_employee_photo', { p_employee: employee.id, p_path: path })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error))
   // Demo: keep the sample avatars, the nightly reset puts them back
   if (employee.photo_path && !(IS_DEMO && employee.photo_path.endsWith('/demo.png'))) {
     await supabase.storage.from('avatars').remove([employee.photo_path])

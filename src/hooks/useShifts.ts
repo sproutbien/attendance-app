@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -104,7 +105,7 @@ export function useShifts() {
       if (error.code === '23505') return 'A shift with that name already exists.'
       if (error.code === '23503') return 'This shift has been used, so it can’t be deleted.'
       if (error.code === '23514') return 'Times must be in order: start ≤ late after ≤ half day after ≤ split < end.'
-      return error.message
+      return friendlyError(error)
     }
     await load()
     return null

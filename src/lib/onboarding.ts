@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from './errors'
 import { supabase } from './supabase'
 import { docMimeType } from './leaveDocs'
 import { localDate } from './calendar'
@@ -15,20 +16,20 @@ export async function uploadEmployeeDocument(employeeId: string, category: DocCa
   const ext = file.name.split('.').pop()!.toLowerCase()
   const path = `${employeeId}/${crypto.randomUUID()}.${ext}`
   const up = await supabase.storage.from(EMPLOYEE_DOC_BUCKET).upload(path, file, { contentType: type })
-  if (up.error) throw new Error(`Couldn't upload ${file.name}: ${up.error.message}`)
+  if (up.error) throw new Error(`Couldn't upload ${file.name}: ${friendlyError(up.error)}`)
   const { error } = await supabase.from('employee_documents').insert({
     employee_id: employeeId, category, path, file_name: file.name.slice(0, 200), mime_type: type, size_bytes: file.size,
   })
   if (error) {
     await supabase.storage.from(EMPLOYEE_DOC_BUCKET).remove([path])
-    throw new Error(`Couldn't save ${file.name}: ${error.message}`)
+    throw new Error(`Couldn't save ${file.name}: ${friendlyError(error)}`)
   }
 }
 
 /** Admins only (documents are HR records). */
 export async function deleteEmployeeDocument(doc: EmployeeDocument): Promise<string | null> {
   const { error } = await supabase.from('employee_documents').delete().eq('id', doc.id)
-  if (error) return error.message
+  if (error) return friendlyError(error)
   await supabase.storage.from(EMPLOYEE_DOC_BUCKET).remove([doc.path])
   return null
 }
@@ -45,7 +46,7 @@ export function canRemoveOwn(doc: EmployeeDocument, employeeId: string | undefin
 /** Employee: removes their own recent upload; the step unticks if it was the last file (migration 038). */
 export async function removeOwnDocument(doc: EmployeeDocument): Promise<string | null> {
   const { error } = await supabase.rpc('remove_own_document', { p_document: doc.id })
-  if (error) return error.message
+  if (error) return friendlyError(error)
   await supabase.storage.from(EMPLOYEE_DOC_BUCKET).remove([doc.path])
   return null
 }
@@ -72,7 +73,7 @@ export async function openEmployeeDocument(doc: EmployeeDocument) {
   const isWord = doc.mime_type.includes('word')
   const { data, error } = await supabase.storage.from(EMPLOYEE_DOC_BUCKET)
     .createSignedUrl(doc.path, 60 * 10, isWord ? { download: doc.file_name } : undefined)
-  if (error || !data) { tab?.close(); return error?.message ?? 'Document not found' }
+  if (error || !data) { tab?.close(); return errorText(error) ?? 'Document not found' }
   if (tab) tab.location.href = data.signedUrl
   else window.location.href = data.signedUrl
   return null

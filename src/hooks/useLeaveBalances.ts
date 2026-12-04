@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { holidaysFor, loadHolidays } from '../lib/holidays'
@@ -19,7 +20,7 @@ export function useLeaveBalances(employeeId: string | null | undefined, asOf?: s
       adjusted: Number(b.adjusted), used: Number(b.used), pending: Number(b.pending),
       available: b.available == null ? null : Number(b.available),
     })) ?? [])
-    setError(error?.message ?? null)
+    setError(errorText(error) ?? null)
     setLoading(false)
   }, [employeeId, asOf])
 
@@ -45,7 +46,7 @@ export function useLeaveTypes() {
   async function update(code: string, changes: Pick<LeaveType, 'yearly_quota' | 'carry_forward_cap'>) {
     const { error } = await supabase.from('leave_types').update(changes).eq('code', code)
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return { types, loading, refresh, update }
@@ -84,13 +85,13 @@ export function useLeaveMonthCaps(fromMonth: string) {
   async function save(cap: LeaveMonthCap) {
     const { error } = await supabase.from('leave_month_caps').upsert(cap)
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   async function remove(month: string) {
     const { error } = await supabase.from('leave_month_caps').delete().eq('month', month)
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return { caps, loading, save, remove }

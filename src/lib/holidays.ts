@@ -1,3 +1,4 @@
+import { errorText } from './errors'
 import { supabase } from './supabase'
 import type { HolidayChoice } from '../types'
 
@@ -25,7 +26,7 @@ export async function loadHolidays(start: string, end: string): Promise<{ holida
   }
   return {
     holidays: { common: new Map((pub.data ?? []).map(h => [h.date, h.name])), personal },
-    error: (pub.error ?? choice.error)?.message ?? null,
+    error: errorText(pub.error ?? choice.error) ?? null,
   }
 }
 

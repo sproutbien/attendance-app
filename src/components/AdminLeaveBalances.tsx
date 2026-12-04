@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { supabase } from '../lib/supabase'
@@ -31,7 +32,7 @@ export default function AdminLeaveBalances() {
       .select('id, full_name, department, joining_date')
       .in('status', TRACKED_STATUSES)
       .order('full_name')
-    if (error) { setError(error.message); setLoading(false); return }
+    if (error) { setError(friendlyError(error)); setLoading(false); return }
     const results = await Promise.all((employees ?? []).map(async e => {
       const { data } = await supabase.rpc('leave_balances', { p_employee: e.id })
       return { employee: e, balances: ((data ?? []) as LeaveBalance[]).map(b => ({ ...b, available: b.available == null ? null : Number(b.available), used: Number(b.used) })) }
@@ -138,7 +139,7 @@ function AdjustDialog({ employee, year, onClose, onSaved }: {
       employee_id: employee.id, leave_type: type, leave_year: year, days: n, reason: reason.trim(),
     })
     setSaving(false)
-    if (error) return setError(error.message)
+    if (error) return setError(friendlyError(error))
     setDays('')
     setReason('')
     balances.refresh()

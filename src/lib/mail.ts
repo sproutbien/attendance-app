@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { localDate } from './calendar'
 import { repeatBetween } from './celebrations'
 import type { Employee } from '../types'
+import { friendlyError } from './errors'
 
 /**
  * Mail to employees (migration 049, Edge Function employee-mail).
@@ -126,8 +127,8 @@ export function occasionsBetween(people: Employee[], from: string, to: string) {
 /** Readable database errors; the tables only exist once migration 049 has been run. */
 function dbError(e: { message: string }) {
   return new Error(/schema cache|does not exist/i.test(e.message)
-    ? 'Mail isn’t set up yet: run supabase/migrations/049_employee_mail.sql in the Supabase SQL Editor (see docs/EMPLOYEE_MAIL_SETUP.md).'
-    : e.message)
+    ? 'The Mail page isn’t switched on yet. The database needs a one-time update: run migration 049 in Supabase (steps in docs/EMPLOYEE_MAIL_SETUP.md).'
+    : friendlyError(e))
 }
 
 export type SendResult = { campaign_id: string; sent: number; failed: number; skipped: number }
@@ -138,11 +139,11 @@ async function call(body: Record<string, unknown>): Promise<SendResult> {
     const ctx = (error as { context?: Response }).context
     let msg: string | null = null
     try { const b = await ctx?.json(); msg = b?.error ?? null } catch { /* not JSON */ }
-    throw new Error(msg ?? (error.message.includes('Failed to send a request')
-      ? 'The email function isn’t deployed yet. See docs/EMPLOYEE_MAIL_SETUP.md.'
-      : error.message))
+    throw new Error(msg ? friendlyError(msg) : error.message.includes('Failed to send a request')
+      ? 'Sending email isn’t set up yet (the employee-mail service isn’t installed in Supabase). Steps are in docs/EMPLOYEE_MAIL_SETUP.md.'
+      : friendlyError(error))
   }
-  if (data?.ok !== true) throw new Error(data?.error ?? 'The email function gave an unexpected answer. Check the History below before sending again.')
+  if (data?.ok !== true) throw new Error(data?.error ? friendlyError(data.error) : 'We’re not sure the email went out. Check the History below before sending it again.')
   return data as SendResult
 }
 

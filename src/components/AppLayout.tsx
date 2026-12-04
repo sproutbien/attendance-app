@@ -11,6 +11,7 @@ import { useDrawer, useHoverExpand } from '../lib/sidebar'
 import { sweepExpiredSelfies } from '../lib/selfies'
 import '../styles/app.css'
 import { useBranding } from '../contexts/BrandingContext'
+import { friendlyError } from '../lib/errors'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard',  short: 'Dashboard', Icon: House },
@@ -132,7 +133,7 @@ function UserMenu({ theme, onOpenChange }: { theme: Theme; onOpenChange: (open: 
       await savePhoto(employee, file)
       await refreshEmployee()
     } catch (e) {
-      setPhotoError((e as Error).message)
+      setPhotoError(friendlyError(e))
     }
     setPhotoBusy(false)
   }

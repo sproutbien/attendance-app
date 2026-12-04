@@ -6,6 +6,7 @@ import AuthShell from '../components/AuthShell'
 import { supabase } from '../lib/supabase'
 import { fmtINR, fmtLetterDate } from '../lib/offerLetter'
 import type { OfferShownStatus } from '../lib/offerLetter'
+import { friendlyError } from '../lib/errors'
 
 /** What offer_public() returns (migration 044). */
 type PublicOffer = {
@@ -64,7 +65,7 @@ export default function OfferResponsePage() {
     setError(null)
     const { error } = await supabase.rpc('respond_offer', { p_token: token, p_accept: accept, p_name: name, p_reason: reason })
     setBusy(false)
-    if (error) return setError(error.message)
+    if (error) return setError(friendlyError(error))
     await load()
   }
 

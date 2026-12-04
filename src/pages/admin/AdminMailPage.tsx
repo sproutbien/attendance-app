@@ -14,6 +14,7 @@ import {
   card, errorBox, ghostBtn, hintStyle, inputStyle, primaryBtn, sectionHeading, successBox,
 } from '../../components/employees/styles'
 import type { Employee } from '../../types'
+import { friendlyError } from '../../lib/errors'
 
 const addDays = (iso: string, n: number) => {
   const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return localDate(d)
@@ -42,7 +43,7 @@ export default function AdminMailPage() {
   const [templates, setTemplates] = useState<MailTemplate[]>([])
   const [templateId, setTemplateId] = useState('')
   const [naming, setNaming] = useState<string | null>(null)   // name for "Save as template"
-  const reloadTemplates = useCallback(() => loadTemplates().then(setTemplates).catch(e => setError(e.message)), [])
+  const reloadTemplates = useCallback(() => loadTemplates().then(setTemplates).catch(e => setError(friendlyError(e))), [])
   useEffect(() => { reloadTemplates() }, [reloadTemplates])
   const template = templates.find(t => t.id === templateId)
   const templateChanged = !!template && (template.subject !== subject || template.body !== body || template.kind !== kind)
@@ -79,12 +80,12 @@ export default function AdminMailPage() {
       setTemplateId(id)
       setNaming(null)
       show(asNew ? `Saved as template “${name}”.` : `Template “${name}” updated.`)
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) { setError(friendlyError(e)) }
   }
 
   async function removeTemplate() {
     if (!template || !window.confirm(`Delete the template “${template.name}”? Messages already sent aren’t affected.`)) return
-    try { await deleteTemplate(template.id); setTemplateId(''); await reloadTemplates() } catch (e) { setError((e as Error).message) }
+    try { await deleteTemplate(template.id); setTemplateId(''); await reloadTemplates() } catch (e) { setError(friendlyError(e)) }
   }
 
   function show(msg: ReactNode) {
@@ -118,7 +119,7 @@ export default function AdminMailPage() {
       setHistoryKey(k => k + 1)
       if (r.failed === 0) { setPicked(new Set()); setSubject(''); setBody(''); setTemplateId('') }
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
       setHistoryKey(k => k + 1)
     } finally {
       setSending(false)
@@ -424,12 +425,12 @@ function History({ onResult, onError }: { onResult: (r: SendResult) => void; onE
   const [recipients, setRecipients] = useState<MailRecipient[] | null>(null)
   const [retrying, setRetrying] = useState<string | null>(null)
 
-  const load = useCallback(() => loadCampaigns().then(setCampaigns).catch(e => { setCampaigns([]); onError(e.message) }), [onError])
+  const load = useCallback(() => loadCampaigns().then(setCampaigns).catch(e => { setCampaigns([]); onError(friendlyError(e)) }), [onError])
   useEffect(() => { load() }, [load])
 
   useEffect(() => {
     setRecipients(null)
-    if (open) loadRecipients(open).then(setRecipients).catch(e => onError(e.message))
+    if (open) loadRecipients(open).then(setRecipients).catch(e => onError(friendlyError(e)))
   }, [open, onError])
 
   async function retry(id: string) {
@@ -438,7 +439,7 @@ function History({ onResult, onError }: { onResult: (r: SendResult) => void; onE
       onResult(await retryMail(id))
       await load()
       if (open === id) setRecipients(await loadRecipients(id))
-    } catch (e) { onError((e as Error).message) }
+    } catch (e) { onError(friendlyError(e)) }
     setRetrying(null)
   }
 

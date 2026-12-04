@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 import { localDate } from './calendar'
 import type { Employee } from '../types'
+import { friendlyError } from './errors'
 
 export const SELFIE_BUCKET = 'checkin-selfies'
 export const SELFIE_KEEP_DAYS = 15
@@ -48,7 +49,7 @@ export function cameraErrorText(e: unknown): string {
 export async function uploadSelfie(employeeId: string, blob: Blob): Promise<string> {
   const path = `${employeeId}/${localDate()}-${crypto.randomUUID()}.jpg`
   const { error } = await supabase.storage.from(SELFIE_BUCKET).upload(path, blob, { contentType: 'image/jpeg' })
-  if (error) throw new Error(`Couldn't upload the selfie: ${error.message}`)
+  if (error) throw new Error(`Couldn't upload the selfie: ${friendlyError(error)}`)
   return path
 }
 

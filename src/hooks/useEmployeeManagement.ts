@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Employee, EmployeeOption, EmployeeOptionKind } from '../types'
@@ -33,7 +34,7 @@ export function useEmployeeManagement() {
       .from('employees')
       .select('*')
       .order('full_name')
-    if (error) setError(error.message)
+    if (error) setError(friendlyError(error))
     setEmployees(data ?? [])
     setLoading(false)
   }, [])
@@ -52,7 +53,7 @@ export function useEmployeeManagement() {
       p_department: profile.department,
     })
     if (error) {
-      setError(error.message)
+      setError(friendlyError(error))
       setSaving(false)
       return null
     }
@@ -65,7 +66,7 @@ export function useEmployeeManagement() {
     await fetchEmployees()
     setSaving(false)
     if (updErr) {
-      setError(`Employee created, but some details weren't saved: ${updErr.message}`)
+      setError(`Employee created, but some details weren't saved: ${friendlyError(updErr)}`)
       return null
     }
     return newId as string
@@ -86,7 +87,7 @@ export function useEmployeeManagement() {
       .single()
     setSaving(false)
     if (error) {
-      setError(error.code === '23505' ? 'That employee ID is already in use.' : error.message)
+      setError(error.code === '23505' ? 'That employee ID is already in use.' : friendlyError(error))
       return false
     }
     setEmployees(prev => prev.map(e => e.id === id ? data : e))
@@ -99,7 +100,7 @@ export function useEmployeeManagement() {
     const { error } = await supabase.rpc(fn, { p_employee: id })
     if (!error) await fetchEmployees()
     setSaving(false)
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return {
@@ -125,7 +126,7 @@ export function useEmployeeOptions() {
 
   async function run(op: PromiseLike<{ error: { message: string; code?: string } | null }>): Promise<string | null> {
     const { error } = await op
-    if (error) return error.code === '23505' ? 'That name is already in the list.' : error.message
+    if (error) return error.code === '23505' ? 'That name is already in the list.' : friendlyError(error)
     await load()
     return null
   }
@@ -169,7 +170,7 @@ export function useHrNotes(employeeId: string) {
     const { error } = await supabase
       .from('employee_hr_notes')
       .upsert({ employee_id: employeeId, notes: text, updated_by: adminId, updated_at: now })
-    if (error) return error.message
+    if (error) return friendlyError(error)
     setNotes(text)
     setUpdatedAt(now)
     return null

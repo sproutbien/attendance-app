@@ -10,6 +10,7 @@ import type { Branding } from '../../lib/brand'
 import '../../styles/app.css'
 import '../../styles/auth.css'
 import { card, errorBox, ghostBtn, hintStyle, inputStyle, primaryBtn, successBox } from '../employees/styles'
+import { friendlyError } from '../../lib/errors'
 
 const PRESETS = [
   { name: 'Sproutbien green', hex: '#2a7a22' },
@@ -86,7 +87,7 @@ export default function BrandingEditor({ scope }: { scope: 'superadmin' | 'admin
     const ext = file.type === 'image/svg+xml' ? 'svg' : file.type.split('/')[1].replace('jpeg', 'jpg')
     const path = `${kind}-${Date.now()}.${ext}`
     const { error } = await supabase.storage.from(BRANDING_BUCKET).upload(path, file, { contentType: file.type })
-    if (error) throw new Error(`Couldn't upload the ${kind}: ${error.message}`)
+    if (error) throw new Error(`Couldn't upload the ${kind}: ${friendlyError(error)}`)
     return path
   }
 
@@ -110,7 +111,7 @@ export default function BrandingEditor({ scope }: { scope: 'superadmin' | 'admin
       if (canLook) Object.assign(p, { primary_color: draft.primary_color.toLowerCase(), logo_path: logoPath, icon_path: iconPath })
       if (sup) Object.assign(p, { admin_edit_look: draft.admin_edit_look, admin_edit_details: draft.admin_edit_details })
       const { error } = await supabase.rpc('update_branding', { p })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error))
       // Old images nobody points at any more
       const stale = [branding.logo_path, branding.icon_path].filter((p): p is string => !!p && p !== logoPath && p !== iconPath)
       if (stale.length) supabase.storage.from(BRANDING_BUCKET).remove(stale)
@@ -119,7 +120,7 @@ export default function BrandingEditor({ scope }: { scope: 'superadmin' | 'admin
       await refresh()
       setSaved(true)
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
     }
     setSaving(false)
   }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import type { AttendanceCorrection } from '../types'
+import { friendlyError } from '../lib/errors'
 
 export type NewCorrection = Pick<AttendanceCorrection, 'date' | 'requested_check_in' | 'requested_check_out' | 'reason'>
 
@@ -30,7 +31,7 @@ export function useCorrections() {
     if (!employee) return 'Not signed in'
     const { error } = await supabase.from('attendance_corrections').insert({ employee_id: employee.id, ...c })
     if (error) {
-      return error.code === '23505' ? 'You already have a pending correction for this day.' : error.message
+      return error.code === '23505' ? 'You already have a pending correction for this day.' : friendlyError(error)
     }
     await refresh()
     return null
@@ -38,7 +39,7 @@ export function useCorrections() {
 
   async function withdraw(id: string): Promise<string | null> {
     const { error } = await supabase.from('attendance_corrections').delete().eq('id', id).eq('status', 'pending')
-    if (error) return error.message
+    if (error) return friendlyError(error)
     await refresh()
     return null
   }

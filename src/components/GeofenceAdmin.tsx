@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { LocateFixed, MapPin } from 'lucide-react'
@@ -22,7 +23,7 @@ export function GeofenceSetting({ onChange }: { onChange?: (on: boolean) => void
   useEffect(() => {
     supabase.from('attendance_settings').select('geofence_required, geofence_strict').maybeSingle()
       .then(({ data, error }) => {
-        if (error) setError(error.message)
+        if (error) setError(friendlyError(error))
         else if (data) setSettings(data)
       })
   }, [])
@@ -34,7 +35,7 @@ export function GeofenceSetting({ onChange }: { onChange?: (on: boolean) => void
       .update({ ...changes, updated_at: new Date().toISOString(), updated_by: employee?.id ?? null })
       .eq('id', true)
       .select('geofence_required, geofence_strict')
-    if (error) setError(error.message)
+    if (error) setError(friendlyError(error))
     else if (!data?.length) setError('The setting is missing in the database (migration 037).')
     else { setSettings(data[0]); onChange?.(data[0].geofence_required) }
     setSaving(false)

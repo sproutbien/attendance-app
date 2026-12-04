@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { daysInMonth } from '../lib/calendar'
@@ -29,7 +30,7 @@ export function useHolidayChoices(yearMonth: string) {
       supabase.from('employees').select('id, full_name, department')
         .in('status', TRACKED_STATUSES).is('deleted_at', null).order('full_name'),
     ])
-    setError((dErr ?? ch.error ?? pk.error ?? emp.error)?.message ?? null)
+    setError(errorText(dErr ?? ch.error ?? pk.error ?? emp.error) ?? null)
     setChoices(((ch.data ?? []) as Omit<HolidayChoice, 'dates'>[])
       .map(c => ({
         ...c,
@@ -50,20 +51,20 @@ export function useHolidayChoices(yearMonth: string) {
       p_id: id, p_name: d.name, p_pick_count: d.pick_count, p_choose_by: d.choose_by, p_dates: d.dates, p_opens_on: d.opens_on || null,
     })
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   async function remove(id: string) {
     const { error } = await supabase.rpc('delete_holiday_choice', { p_id: id })
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   /** Set someone's dates (empty = clear, so the defaults apply after the deadline). */
   async function setFor(choiceId: string, employeeId: string, dates: string[]) {
     const { error } = await supabase.rpc('set_holiday_picks', { p_choice: choiceId, p_dates: dates, p_employee: employeeId })
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return { choices, picks, employees, loading, error, save, remove, setFor }
@@ -115,7 +116,7 @@ export function useMyHolidayChoices() {
   async function choose(choiceId: string, dates: string[]) {
     const { error } = await supabase.rpc('set_holiday_picks', { p_choice: choiceId, p_dates: dates })
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return { choices, loading, refresh, choose }

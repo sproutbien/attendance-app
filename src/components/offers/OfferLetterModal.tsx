@@ -13,6 +13,7 @@ import type { Offer, OfferFields, OfferSettings } from '../../lib/offerLetter'
 import LetterPreview from './LetterPreview'
 import { errorBox, ghostBtn, hintStyle, inputStyle, modalStyle, overlayStyle, primaryBtn, successBox } from '../employees/styles'
 import type { Candidate } from '../../types'
+import { friendlyError, errorText } from '../../lib/errors'
 
 type View = 'list' | 'form' | 'preview' | 'settings'
 
@@ -43,7 +44,7 @@ export default function OfferLetterModal({ candidate, workingHours, onClose, onC
         loadOfferSettings(),
         supabase.from('offers').select('*').eq('candidate_id', candidate.id).order('approved_at', { ascending: false }),
       ])
-      if (list.error) throw new Error(list.error.message)
+      if (list.error) throw new Error(friendlyError(list.error))
       setSettings(s)
       setOffers((list.data ?? []) as Offer[])
       const blob = await loadSignature(s.signature_path)
@@ -53,7 +54,7 @@ export default function OfferLetterModal({ candidate, workingHours, onClose, onC
       })
       return { s, list: (list.data ?? []) as Offer[] }
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
       return null
     } finally {
       setLoading(false)
@@ -94,7 +95,7 @@ export default function OfferLetterModal({ candidate, workingHours, onClose, onC
       candidate_id: candidate.id, fields, email_to: fields.candidate_email.trim().toLowerCase(),
       letter_date: fields.letter_date, joining_date: fields.joining_date, accept_by: fields.accept_by,
     }).select().single()
-    if (insErr || !data) { setBusy(null); return setError(insErr?.message ?? 'The letter wasn’t saved.') }
+    if (insErr || !data) { setBusy(null); return setError(errorText(insErr) ?? 'The letter wasn’t saved.') }
     const offer = data as Offer
 
     try {
@@ -106,13 +107,13 @@ export default function OfferLetterModal({ candidate, workingHours, onClose, onC
       })
       const path = `${offer.id}/offer-letter.pdf`
       const up = await supabase.storage.from(OFFER_BUCKET).upload(path, new Blob([pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), { contentType: 'application/pdf' })
-      if (up.error) throw new Error(`The PDF wasn’t saved: ${up.error.message}`)
+      if (up.error) throw new Error(`The PDF wasn’t saved: ${friendlyError(up.error)}`)
       const { error: updErr } = await supabase.from('offers').update({ pdf_path: path }).eq('id', offer.id)
-      if (updErr) throw new Error(updErr.message)
+      if (updErr) throw new Error(friendlyError(updErr))
     } catch (e) {
       await supabase.from('offers').delete().eq('id', offer.id)   // nothing half-made is kept
       setBusy(null)
-      return setError((e as Error).message)
+      return setError(friendlyError(e))
     }
 
     if (candidate.stage !== 'offer') await supabase.from('candidates').update({ stage: 'offer' }).eq('id', candidate.id)
@@ -144,7 +145,7 @@ export default function OfferLetterModal({ candidate, workingHours, onClose, onC
     setBusy(`withdraw:${o.id}`)
     const { error } = await supabase.from('offers').update({ status: 'withdrawn' }).eq('id', o.id)
     setBusy(null)
-    if (error) return setError(error.message)
+    if (error) return setError(friendlyError(error))
     await load()
     onChanged()
     setNotice(<>{o.ref_no} is withdrawn. The candidate’s link now says so.</>)
@@ -418,13 +419,13 @@ function SettingsForm({ settings, signatureUrl, myId, onSaved, onError }: {
         ref_prefix: s.ref_prefix.trim() || 'HR', signatory_name: s.signatory_name.trim(), signatory_title: s.signatory_title.trim(),
         signature_path, updated_at: new Date().toISOString(), updated_by: myId,
       }).eq('id', true)
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error))
       if (file && settings.signature_path && settings.signature_path !== signature_path) {
         await supabase.storage.from(OFFER_BUCKET).remove([settings.signature_path])
       }
       onSaved()
     } catch (err) {
-      onError((err as Error).message)
+      onError(friendlyError(err))
     } finally {
       setSaving(false)
     }

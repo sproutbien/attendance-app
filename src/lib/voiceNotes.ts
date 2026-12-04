@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { friendlyError, errorText } from './errors'
 
 export const VOICE_NOTE_BUCKET = 'leave-voice-notes'
 export const VOICE_NOTE_MAX_SECONDS = 120
@@ -28,12 +29,12 @@ export async function uploadVoiceNote(employeeId: string, note: VoiceNote): Prom
   const ext = contentType === 'audio/mp4' ? 'm4a' : contentType.split('/')[1]
   const path = `${employeeId}/${crypto.randomUUID()}.${ext}`
   const { error } = await supabase.storage.from(VOICE_NOTE_BUCKET).upload(path, note.blob, { contentType })
-  if (error) throw new Error(`Couldn't upload the voice note: ${error.message}`)
+  if (error) throw new Error(`Couldn't upload the voice note: ${friendlyError(error)}`)
   return path
 }
 
 export async function voiceNoteUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from(VOICE_NOTE_BUCKET).createSignedUrl(path, 60 * 60)
-  if (error || !data) throw new Error(error?.message ?? 'Voice note not found')
+  if (error || !data) throw new Error(errorText(error) ?? 'Voice note not found')
   return data.signedUrl
 }

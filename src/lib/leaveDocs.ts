@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from './errors'
 import { supabase } from './supabase'
 import type { LeaveDocument, LeaveRequest } from '../types'
 
@@ -52,13 +53,13 @@ export async function uploadLeaveDocument(employeeId: string, leaveId: string, f
   const type = TYPES[extOf(file.name)]
   const path = `${employeeId}/${leaveId}/${crypto.randomUUID()}.${extOf(file.name)}`
   const up = await supabase.storage.from(LEAVE_DOC_BUCKET).upload(path, file, { contentType: type })
-  if (up.error) throw new Error(`Couldn't upload ${file.name}: ${up.error.message}`)
+  if (up.error) throw new Error(`Couldn't upload ${file.name}: ${friendlyError(up.error)}`)
   const { error } = await supabase.from('leave_documents').insert({
     leave_id: leaveId, employee_id: employeeId, path, file_name: file.name.slice(0, 200), mime_type: type, size_bytes: file.size,
   })
   if (error) {
     await supabase.storage.from(LEAVE_DOC_BUCKET).remove([path])
-    throw new Error(`Couldn't attach ${file.name}: ${error.message}`)
+    throw new Error(`Couldn't attach ${file.name}: ${friendlyError(error)}`)
   }
 }
 
@@ -66,14 +67,14 @@ export async function uploadLeaveDocument(employeeId: string, leaveId: string, f
 export async function uploadLeaveDocuments(employeeId: string, leaveId: string, files: File[]): Promise<string[]> {
   const errors: string[] = []
   for (const f of files) {
-    try { await uploadLeaveDocument(employeeId, leaveId, f) } catch (e) { errors.push((e as Error).message) }
+    try { await uploadLeaveDocument(employeeId, leaveId, f) } catch (e) { errors.push(friendlyError(e)) }
   }
   return errors
 }
 
 export async function deleteLeaveDocument(doc: LeaveDocument): Promise<string | null> {
   const { error } = await supabase.from('leave_documents').delete().eq('id', doc.id)
-  if (error) return error.message
+  if (error) return friendlyError(error)
   // Another part of a split leave may still use the file; then it stays
   await supabase.storage.from(LEAVE_DOC_BUCKET).remove([doc.path])
   return null
@@ -85,7 +86,7 @@ export async function openLeaveDocument(doc: LeaveDocument) {
   const isWord = doc.mime_type.includes('word')
   const { data, error } = await supabase.storage.from(LEAVE_DOC_BUCKET)
     .createSignedUrl(doc.path, 60 * 10, isWord ? { download: doc.file_name } : undefined)
-  if (error || !data) { tab?.close(); return error?.message ?? 'Document not found' }
+  if (error || !data) { tab?.close(); return errorText(error) ?? 'Document not found' }
   if (tab) tab.location.href = data.signedUrl
   else window.location.href = data.signedUrl
   return null

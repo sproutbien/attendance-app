@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchAll, supabase } from '../lib/supabase'
 import type { AttendanceRecord, HalfDaySession } from '../types'
@@ -65,7 +66,7 @@ export function useMonthCalendar(yearMonth: string, employeeId?: string) {
 
       if (cancelled) return
       if (holErr || recErr || leaveErr) {
-        setError(holErr ?? (recErr ?? leaveErr)!.message)
+        setError(holErr ?? friendlyError(recErr ?? leaveErr))
         setLoading(false)
         return
       }

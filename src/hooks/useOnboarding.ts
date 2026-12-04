@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from '../lib/errors'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { removeDocumentFiles, removeOwnDocument, uploadEmployeeDocument } from '../lib/onboarding'
@@ -28,7 +29,7 @@ export function useOnboarding(employeeId: string | undefined) {
   const run = async (p: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await p
     await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return {
@@ -47,7 +48,7 @@ export function useOnboarding(employeeId: string | undefined) {
       const errors: string[] = []
       const flagged = docs.filter(d => d.category === category && d.resend_reason).map(d => d.path)
       for (const f of files) {
-        try { await uploadEmployeeDocument(employeeId!, category, f) } catch (e) { errors.push((e as Error).message) }
+        try { await uploadEmployeeDocument(employeeId!, category, f) } catch (e) { errors.push(friendlyError(e)) }
       }
       if (flagged.length && errors.length < files.length) await removeDocumentFiles(flagged)
       await refresh()
@@ -86,7 +87,7 @@ export function useOnboardingTemplate() {
   const run = async (p: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await p
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return {

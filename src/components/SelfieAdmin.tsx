@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Camera } from 'lucide-react'
@@ -18,7 +19,7 @@ export function SelfieSetting({ onChange }: { onChange?: (on: boolean) => void }
   useEffect(() => {
     supabase.from('attendance_settings').select('selfie_required').maybeSingle()
       .then(({ data, error }) => {
-        if (error) setError(error.message)
+        if (error) setError(friendlyError(error))
         else setOn(!!data?.selfie_required)
       })
   }, [])
@@ -31,7 +32,7 @@ export function SelfieSetting({ onChange }: { onChange?: (on: boolean) => void }
       .update({ selfie_required: !on, updated_at: new Date().toISOString(), updated_by: employee?.id ?? null })
       .eq('id', true)
       .select('selfie_required')
-    if (error) setError(error.message)
+    if (error) setError(friendlyError(error))
     else if (!data?.length) setError('The setting is missing in the database (migration 032).')
     else { setOn(!on); onChange?.(!on) }
     setSaving(false)

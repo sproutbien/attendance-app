@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useEffect, useRef, useState } from 'react'
 import { Camera, RefreshCw, X } from 'lucide-react'
 import type { AttendanceRecord } from '../types'
@@ -84,7 +85,7 @@ export default function SelfieCheckIn({ employeeId, onCheckIn, onClose }: {
       stopCamera()
       setPhase('shot')
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
     }
   }
 
@@ -103,7 +104,7 @@ export default function SelfieCheckIn({ employeeId, onCheckIn, onClose }: {
     try {
       path = await uploadSelfie(employeeId, shot.blob)
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
       setPhase('shot')
       return
     }

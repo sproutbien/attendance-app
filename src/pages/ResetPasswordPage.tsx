@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import AuthShell, { PasswordField, SubmitButton } from '../components/AuthShell'
+import { friendlyError } from '../lib/errors'
 
 const MIN_LENGTH = 8
 
@@ -36,7 +37,7 @@ export default function ResetPasswordPage() {
     setSubmitting(true)
     const { error } = await supabase.auth.updateUser({ password })
     setSubmitting(false)
-    if (error) setError(error.message)
+    if (error) setError(friendlyError(error))
     else setDone(true)
   }
 

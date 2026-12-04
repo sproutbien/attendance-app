@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { localDate } from '../lib/calendar'
 import { LEAVE_CHANGED } from './useLeaveQueue'
 import type { PermissionRequest, Shift, ShiftChange } from '../types'
+import { errorText } from '../lib/errors'
 
 // One-day shift changes and permissions (migration 042)
 
@@ -48,7 +49,7 @@ export function useMyRequests(employeeId: string | undefined) {
   const run = async (op: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await op
     if (!error) await refresh()
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   /** Pending + approved permissions in the month of `date` (they count towards the limit). */
@@ -94,7 +95,7 @@ export function useRequestQueue() {
     await refresh()
     setBusy(prev => { const s = new Set(prev); s.delete(key); return s })
     window.dispatchEvent(new Event(LEAVE_CHANGED))   // refresh the nav badges
-    return error?.message ?? null
+    return errorText(error) ?? null
   }
 
   return {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import AuthShell, { PasswordField, SubmitButton } from './AuthShell'
+import { friendlyError } from '../lib/errors'
 
 const MIN_LENGTH = 8
 
@@ -29,7 +30,7 @@ export default function ChangePasswordScreen() {
       setSubmitting(false)
       setError(error.code === 'same_password'
         ? 'Choose a password different from the one your admin gave you.'
-        : error.message)
+        : friendlyError(error))
       return
     }
     await refreshEmployee()

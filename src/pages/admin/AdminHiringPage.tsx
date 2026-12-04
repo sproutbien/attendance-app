@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from '../../lib/errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -63,12 +64,12 @@ export default function AdminHiringPage() {
     }
     if (data.startOnboarding) {
       const { error } = await supabase.rpc('start_onboarding', { p_employee: id })
-      if (error) problems.push(`onboarding wasn't started (${error.message})`)
+      if (error) problems.push(`onboarding wasn't started (${friendlyError(error)})`)
     }
-    try { await copyResumeToEmployee(cand, id) } catch (e) { problems.push((e as Error).message) }
+    try { await copyResumeToEmployee(cand, id) } catch (e) { problems.push(friendlyError(e)) }
     const accepted = offers.latest.get(cand.id)
     if (accepted?.status === 'accepted' && accepted.pdf_path) {
-      try { await copyOfferToEmployee(accepted, id) } catch (e) { problems.push((e as Error).message) }
+      try { await copyOfferToEmployee(accepted, id) } catch (e) { problems.push(friendlyError(e)) }
     }
     const err = await c.update(cand.id, { stage: 'hired', employee_id: id })
     if (err) problems.push(`the candidate wasn't marked hired (${err})`)
@@ -434,6 +435,6 @@ function OfferChip({ offer, today }: { offer: Offer; today: string }) {
 /** After hiring: the accepted offer letter becomes one of their documents ("Offer letter"). */
 async function copyOfferToEmployee(o: Offer, employeeId: string) {
   const { data, error } = await supabase.storage.from(OFFER_BUCKET).download(o.pdf_path!)
-  if (error || !data) throw new Error(`The offer letter couldn't be copied to their documents: ${error?.message ?? 'not found'}`)
+  if (error || !data) throw new Error(`The offer letter couldn't be copied to their documents: ${errorText(error) ?? 'not found'}`)
   await uploadEmployeeDocument(employeeId, 'Offer letter', new File([data], offerFileName(o), { type: 'application/pdf' }))
 }

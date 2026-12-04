@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { docMimeType } from './leaveDocs'
 import { uploadEmployeeDocument } from './onboarding'
 import type { Candidate, CandidateStage } from '../types'
+import { friendlyError, errorText } from './errors'
 
 // Hiring — must match migration 030.
 
@@ -38,7 +39,7 @@ export async function uploadResume(candidateId: string, file: File) {
   if (!type) throw new Error(`${file.name}: only PDF, PNG, JPEG and Word files can be added.`)
   const path = `${candidateId}/${crypto.randomUUID()}.${file.name.split('.').pop()!.toLowerCase()}`
   const { error } = await supabase.storage.from(RESUME_BUCKET).upload(path, file, { contentType: type })
-  if (error) throw new Error(`Couldn't upload ${file.name}: ${error.message}`)
+  if (error) throw new Error(`Couldn't upload ${file.name}: ${friendlyError(error)}`)
   return { resume_path: path, resume_name: file.name.slice(0, 200), resume_type: type, resume_size: file.size }
 }
 
@@ -53,7 +54,7 @@ export async function openResume(c: Pick<Candidate, 'resume_path' | 'resume_name
   const isWord = !!c.resume_type?.includes('word')
   const { data, error } = await supabase.storage.from(RESUME_BUCKET)
     .createSignedUrl(c.resume_path, 60 * 10, isWord ? { download: c.resume_name ?? 'resume' } : undefined)
-  if (error || !data) { tab?.close(); return error?.message ?? 'Résumé not found' }
+  if (error || !data) { tab?.close(); return errorText(error) ?? 'Résumé not found' }
   if (tab) tab.location.href = data.signedUrl
   else window.location.href = data.signedUrl
   return null
@@ -63,7 +64,7 @@ export async function openResume(c: Pick<Candidate, 'resume_path' | 'resume_name
 export async function copyResumeToEmployee(c: Candidate, employeeId: string) {
   if (!c.resume_path) return
   const { data, error } = await supabase.storage.from(RESUME_BUCKET).download(c.resume_path)
-  if (error || !data) throw new Error(`The résumé couldn't be copied to their documents: ${error?.message ?? 'not found'}`)
+  if (error || !data) throw new Error(`The résumé couldn't be copied to their documents: ${errorText(error) ?? 'not found'}`)
   const name = c.resume_name ?? `resume.${c.resume_path.split('.').pop()}`
   await uploadEmployeeDocument(employeeId, 'Other', new File([data], name, { type: c.resume_type ?? data.type }))
 }

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errors'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, SyntheticEvent } from 'react'
 import { Mic, Square, Trash2, Play } from 'lucide-react'
@@ -162,7 +163,7 @@ export function VoiceNotePlayer({ path, seconds }: { path: string; seconds: numb
     try {
       setUrl(await voiceNoteUrl(path))
     } catch (e) {
-      setError((e as Error).message)
+      setError(friendlyError(e))
     }
     setLoading(false)
   }

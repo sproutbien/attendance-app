@@ -1,3 +1,4 @@
+import { friendlyError, errorText } from './errors'
 import { supabase } from './supabase'
 import type { Candidate } from '../types'
 
@@ -298,7 +299,7 @@ export function draftFields(c: Candidate, s: OfferSettings, today: string, last:
 export async function loadOfferSettings(): Promise<OfferSettings> {
   const { data, error } = await supabase.from('offer_letter_settings').select('*').single()
   if (error) throw new Error(error.message.includes('offer_letter_settings')
-    ? 'Offer letters aren’t set up yet: run migration 044 in Supabase.' : error.message)
+    ? 'Offer letters aren’t switched on yet. The database needs a one-time update: run migration 044 in Supabase.' : friendlyError(error))
   return data as OfferSettings
 }
 
@@ -314,7 +315,7 @@ export async function uploadSignature(file: File): Promise<string> {
   if (file.size > 2 * 1024 * 1024) throw new Error('The image is larger than 2 MB.')
   const path = `signature/${crypto.randomUUID()}.${file.type === 'image/png' ? 'png' : 'jpg'}`
   const { error } = await supabase.storage.from(OFFER_BUCKET).upload(path, file, { contentType: file.type })
-  if (error) throw new Error(`Couldn’t upload the signature: ${error.message}`)
+  if (error) throw new Error(`Couldn’t upload the signature: ${friendlyError(error)}`)
   return path
 }
 
@@ -323,7 +324,7 @@ export async function openOfferPdf(o: Pick<Offer, 'pdf_path'>) {
   if (!o.pdf_path) return 'This letter has no PDF.'
   const tab = window.open('', '_blank')   // opened now so pop-up blockers allow it
   const { data, error } = await supabase.storage.from(OFFER_BUCKET).createSignedUrl(o.pdf_path, 60 * 10)
-  if (error || !data) { tab?.close(); return error?.message ?? 'PDF not found' }
+  if (error || !data) { tab?.close(); return errorText(error) ?? 'PDF not found' }
   if (tab) tab.location.href = data.signedUrl
   else window.location.href = data.signedUrl
   return null
@@ -335,14 +336,14 @@ export async function sendOffer(offerId: string): Promise<string | null> {
   if (error) {
     // The function's own message is in the response body
     const ctx = (error as { context?: Response }).context
-    try { const body = await ctx?.json(); if (body?.error) return body.error } catch { /* not JSON */ }
+    try { const body = await ctx?.json(); if (body?.error) return friendlyError(body.error) } catch { /* not JSON */ }
     return error.message.includes('Failed to send a request')
-      ? 'The email service isn’t set up yet (the offer-letter function isn’t deployed). The letter is saved; send it once that’s done.'
-      : error.message
+      ? 'The letter is saved, but it couldn’t be emailed because sending isn’t set up yet (the offer-letter service isn’t installed in Supabase). Send it again once that’s done.'
+      : friendlyError(error)
   }
   if (data?.ok === true) return null
-  return data?.error
-    ?? 'The email function gave an unexpected answer, so the letter may not have been sent. Check that the offer-letter code is deployed in Supabase (docs/OFFER_LETTER_SETUP.md).'
+  return data?.error ? friendlyError(data.error)
+    : 'We’re not sure the letter was emailed. Check with the candidate, or send it again. (If this keeps happening, the offer-letter service in Supabase needs checking: docs/OFFER_LETTER_SETUP.md.)'
 }
 
 /** File name for a letter's PDF. */
