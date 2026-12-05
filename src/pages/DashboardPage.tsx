@@ -384,13 +384,14 @@ function useMonthLog(
       .reverse()
       .map(date => {
         const rec = recMap.get(date)
-        const holiday = calendar.holidays.has(date)
+        const weeklyOff = !!employeeId && calendar.isWeeklyOff(employeeId, date)
+        const holiday = !weeklyOff && calendar.holidays.has(date)
         // A real check-in wins over full-day leave/holiday: they came in. Half days stay tagged.
         const isHalf = !!rec?.half_day_session || !!halfDay?.has(date)
         const mark: DayMark = isHalf ? 'half_leave'
           : rec?.check_in_time
           ? (rec.status === 'late' ? 'late' : 'present')
-          : resolveMark(date, today, { holiday, choice: holiday && calendar.isChoiceHoliday(date), attendance: rec?.status, leave: leave?.get(date) })
+          : resolveMark(date, today, { holiday, weeklyOff, choice: holiday && calendar.isChoiceHoliday(date), attendance: rec?.status, leave: leave?.get(date) })
         const complete = !!rec?.check_in_time && (!!rec.check_out_time || date === today)
         const shift = rec?.check_in_time ? shiftOn(date) : null
         return {
@@ -416,5 +417,5 @@ function useMonthLog(
     const workedTotal = rows.reduce((n, r) => n + (r.worked ?? 0), 0)
     const leaveDays = rows.reduce((n, r) => n + (r.mark === 'leave' ? 1 : r.mark === 'half_leave' ? 0.5 : 0), 0)
     return { rows, presentDays, workingDays, workedTotal, leaveDays }
-  }, [records, calendar.holidays, calendar.leave, calendar.halfDay, employeeId, yearMonth, today, now, shiftOn, joiningDate])
+  }, [records, calendar.holidays, calendar.leave, calendar.halfDay, calendar.isWeeklyOff, employeeId, yearMonth, today, now, shiftOn, joiningDate])
 }

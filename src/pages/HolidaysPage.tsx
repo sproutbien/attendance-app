@@ -27,7 +27,8 @@ export default function HolidaysPage() {
     if (!employee) return
     const { holidays, error } = await loadHolidays(`${thisYear}-04-01`, `${thisYear + 2}-03-31`)
     setError(error)
-    const mine = holidaysFor(holidays, employee.id)
+    // Holidays only: their weekly days off (e.g. 2nd Saturday) aren't listed
+    const mine = holidaysFor({ ...holidays, weeklyOff: new Map() }, employee.id)
     const all = [...mine].map(([date, name]) => ({ date, name, choice: !holidays.common.has(date) }))
       .sort((a, b) => a.date.localeCompare(b.date))
     setByYear(new Map([thisYear, thisYear + 1].map(y => [y, all.filter(h => leaveYearOf(h.date) === y)])))

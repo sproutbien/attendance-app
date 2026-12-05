@@ -9,7 +9,7 @@ import type { AttendanceRecord } from '../../types'
 
 export const MARK_LABELS: Record<DayMark, string> = {
   present: 'Present', late: 'Late', absent: 'Absent', leave: 'On Leave', half_leave: 'Half-day leave', leave_pending: 'Leave pending',
-  holiday: 'Holiday', choice_holiday: 'Choice holiday', sunday: 'Weekly off', none: 'Not checked in',
+  holiday: 'Holiday', choice_holiday: 'Choice holiday', sunday: 'Weekly off', weekly_off: 'Weekly off', none: 'Not checked in',
 }
 
 export type LogRow = {
@@ -44,7 +44,7 @@ function labelOf(r: LogRow) {
 /** Big line in a calendar cell */
 function cellMain(r: LogRow) {
   if (r.worked != null && r.rec?.check_in_time) return hm(r.worked)
-  return { sunday: 'Off', absent: 'Absent', leave: 'Leave', leave_pending: 'Leave?', holiday: 'Holiday', choice_holiday: 'Holiday', half_leave: 'Half day', none: '', present: '', late: '' }[r.mark]
+  return { sunday: 'Off', weekly_off: 'Off', absent: 'Absent', leave: 'Leave', leave_pending: 'Leave?', holiday: 'Holiday', choice_holiday: 'Holiday', half_leave: 'Half day', none: '', present: '', late: '' }[r.mark]
 }
 
 /** Phone version of the big line: "7.8h" fits a narrow cell */

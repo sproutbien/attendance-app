@@ -4,7 +4,7 @@ import {
   EMPLOYEE_STATUSES, EMPLOYEE_STATUS_LABELS, LEAVING_STATUSES, BLOCKED_STATUSES, fmtDate, normalizePhone,
 } from '../../lib/employees'
 import type { EmployeeFormData } from '../../hooks/useEmployeeManagement'
-import { localDate } from '../../lib/calendar'
+import { DEFAULT_WORK_DAYS, describeWeek, localDate } from '../../lib/calendar'
 import { shiftHours } from '../../lib/shifts'
 import { SELFIE_RULE_LABELS } from '../../lib/selfies'
 import type { SelfieRule } from '../../lib/selfies'
@@ -58,6 +58,8 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
     no_celebrations: existing?.no_celebrations ?? false,
     can_announce:   existing?.can_announce ?? false,
   })
+  const [workDays, setWorkDays] = useState<number[]>(existing?.work_days ?? DEFAULT_WORK_DAYS)
+  const [saturdaysOff, setSaturdaysOff] = useState<number[]>(existing?.saturdays_off ?? [])
   const [startOnboarding, setStartOnboarding] = useState(true)
   // Shift changes start tomorrow by default (today's attendance keeps today's shift); new staff start today
   const initialShiftId = upcomingShift?.shift.id ?? currentShift?.id ?? ''
@@ -80,6 +82,7 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
     }
     setPhoneError(null)
     const t = (v: string) => v.trim() || null
+    const week = weekToSave(workDays, saturdaysOff)
     onSave({
       employee_code:  t(f.employee_code),
       full_name:      f.full_name.trim(),
@@ -106,6 +109,7 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
       geofence_rule:  f.geofence_rule,
       no_celebrations: f.no_celebrations,
       can_announce:   f.role === 'admin' ? false : f.can_announce,
+      ...week,
       startOnboarding: isEdit ? undefined : startOnboarding,
     })
   }
@@ -216,6 +220,7 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
                 </Field>
               )}
             </Grid>
+            <WorkWeekField workDays={workDays} saturdaysOff={saturdaysOff} onWorkDays={setWorkDays} onSaturdaysOff={setSaturdaysOff} />
             <Field label="Monthly gross salary (optional)">
               <input type="number" value={f.salary} onChange={set('salary')} min="0" step="1" placeholder="e.g. 50000" style={inputStyle} />
               <p style={hintStyle}>Used for payroll on the Reports page.</p>
@@ -329,6 +334,66 @@ export default function EmployeeFormModal({ existing, prefill, isSelf, employees
         </form>
       </div>
     </div>
+  )
+}
+
+const WEEKDAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']] as const
+const SATURDAYS = [[1, '1st'], [2, '2nd'], [3, '3rd'], [4, '4th'], [5, '5th']] as const
+
+const toggle = (list: number[], n: number) => (list.includes(n) ? list.filter(x => x !== n) : [...list, n]).sort((a, b) => a - b)
+
+/** The working-week fields to save: Saturdays off only count while Saturday is a working day. */
+function weekToSave(workDays: number[], saturdaysOff: number[]) {
+  return { work_days: workDays, saturdays_off: workDays.includes(6) ? saturdaysOff : [] }
+}
+
+/** Weekdays they work (Sunday is always off) and any Saturdays of the month they have off. */
+function WorkWeekField({ workDays, saturdaysOff, onWorkDays, onSaturdaysOff }: {
+  workDays: number[]
+  saturdaysOff: number[]
+  onWorkDays: (v: number[]) => void
+  onSaturdaysOff: (v: number[]) => void
+}) {
+  const chip = (on: boolean): CSSProperties => ({
+    padding: '0.375rem 0.625rem', borderRadius: 999, fontSize: '0.8125rem', fontWeight: 600, cursor: 'pointer',
+    border: `1px solid ${on ? 'var(--brand-600)' : '#d1d5db'}`,
+    background: on ? 'var(--brand-600)' : '#fff', color: on ? '#fff' : '#475569',
+  })
+  return (
+    <Field label="Working days">
+      <div role="group" aria-label="Working days" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {WEEKDAYS.map(([n, label]) => {
+          const on = workDays.includes(n)
+          return (
+            <button key={n} type="button" aria-pressed={on} style={chip(on)}
+              // At least one working day
+              onClick={() => { if (!on || workDays.length > 1) onWorkDays(toggle(workDays, n)) }}>
+              {label}
+            </button>
+          )
+        })}
+        <span style={{ ...chip(false), cursor: 'default', color: '#cbd5e1', borderStyle: 'dashed' }} title="Sunday is a day off for everyone">Sun</span>
+      </div>
+      {workDays.includes(6) && (
+        <div style={{ marginTop: '0.625rem' }}>
+          <div style={{ fontSize: '0.8125rem', color: '#475569', marginBottom: 6 }}>Saturdays off in the month</div>
+          <div role="group" aria-label="Saturdays off" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {SATURDAYS.map(([n, label]) => {
+              const on = saturdaysOff.includes(n)
+              return (
+                <button key={n} type="button" aria-pressed={on} style={chip(on)} onClick={() => onSaturdaysOff(toggle(saturdaysOff, n))}>
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      <p style={hintStyle}>
+        {describeWeek({ work_days: workDays, saturdays_off: saturdaysOff })}. Days off aren’t marked Absent, don’t use up leave,
+        and come off their working days for payroll. Changes recount their leave from this month.
+      </p>
+    </Field>
   )
 }
 

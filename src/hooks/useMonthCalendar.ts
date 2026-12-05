@@ -4,7 +4,7 @@ import { fetchAll, supabase } from '../lib/supabase'
 import type { AttendanceRecord, HalfDaySession } from '../types'
 import { daysInMonth, localDate, monthDates, resolveMark } from '../lib/calendar'
 import type { DayMark } from '../lib/calendar'
-import { NO_HOLIDAYS, holidayName, holidaysFor, loadHolidays } from '../lib/holidays'
+import { NO_HOLIDAYS, holidayName, holidaysFor, isWeeklyOffFor, loadHolidays } from '../lib/holidays'
 import type { HolidayCalendar } from '../lib/holidays'
 
 type MonthData = {
@@ -115,13 +115,17 @@ export function useMonthCalendar(yearMonth: string, employeeId?: string) {
     return () => { cancelled = true }
   }, [yearMonth, employeeId])
 
-  const markFor = useCallback((empId: string, date: string): DayMark => resolveMark(date, localDate(), {
-    holiday: holidayName(data.holidays, empId, date) !== undefined,
+  const markFor = useCallback((empId: string, date: string): DayMark => {
+    const weeklyOff = isWeeklyOffFor(data.holidays, empId, date)
+    return resolveMark(date, localDate(), {
+    holiday: !weeklyOff && holidayName(data.holidays, empId, date) !== undefined,
+    weeklyOff,
     choice: !data.holidays.common.has(date),
     attendance: data.attendance.get(empId)?.get(date),
     leave: data.leave.get(empId)?.get(date),
     halfDay: data.halfDay.get(empId)?.has(date),
-  }), [data])
+    })
+  }, [data])
 
   const statusFor = useCallback(
     (empId: string, date: string) => data.attendance.get(empId)?.get(date),
@@ -137,5 +141,8 @@ export function useMonthCalendar(yearMonth: string, employeeId?: string) {
   /** True when an employee's holiday on a date is their choice holiday, not a public one */
   const isChoiceHoliday = useCallback((date: string) => !data.holidays.common.has(date), [data])
 
-  return { holidays, holidayFor, isChoiceHoliday, leave: data.leave, halfDay: data.halfDay, markFor, statusFor, loading, error }
+  /** One of the employee's weekly days off (e.g. 2nd Saturday), not also a holiday */
+  const isWeeklyOff = useCallback((empId: string, date: string) => isWeeklyOffFor(data.holidays, empId, date), [data])
+
+  return { holidays, holidayFor, isChoiceHoliday, isWeeklyOff, leave: data.leave, halfDay: data.halfDay, markFor, statusFor, loading, error }
 }

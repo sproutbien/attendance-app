@@ -119,7 +119,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 // Short tag shown inside a day cell (cells are narrow on the employee layout)
 const CELL_TAGS: Record<DayMark, string> = {
   holiday: 'HOLIDAY', choice_holiday: 'CHOICE', leave: 'LEAVE', half_leave: 'HALF DAY', leave_pending: 'PENDING',
-  present: 'PRESENT', late: 'LATE', absent: 'ABSENT', sunday: '', none: '',
+  present: 'PRESENT', late: 'LATE', absent: 'ABSENT', sunday: '', weekly_off: 'OFF', none: '',
 }
 
 export function MonthGrid({ yearMonth, markFor, noteFor, onDayClick, selected, compact = false }: {
@@ -166,7 +166,7 @@ export function MonthGrid({ yearMonth, markFor, noteFor, onDayClick, selected, c
             style={{
               display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
               minHeight: compact ? 54 : 64, padding: compact ? '0.3125rem' : '0.375rem', borderRadius: 8, boxSizing: 'border-box',
-              background: mark === 'none' ? 'var(--surface, #fff)' : mark === 'sunday' ? 'var(--surface-soft, #f8fafc)' : s.bg,
+              background: mark === 'none' ? 'var(--surface, #fff)' : mark === 'sunday' || mark === 'weekly_off' ? 'var(--surface-soft, #f8fafc)' : s.bg,
               border: s.border ?? (date === today ? '2px solid var(--brand-600)' : '1px solid var(--border, #e2e8f0)'),
               color: strong ? '#fff' : '#1e293b',
               cursor: onDayClick ? 'pointer' : 'default',
@@ -175,7 +175,7 @@ export function MonthGrid({ yearMonth, markFor, noteFor, onDayClick, selected, c
               ...(isSelected ? { outline: '3px solid #2563eb', outlineOffset: 1, boxShadow: '0 4px 12px rgba(37, 99, 235, 0.28)', position: 'relative', zIndex: 1 } : null),
             }}
           >
-            <span style={{ fontSize: compact ? 12 : '0.8125rem', fontWeight: isSelected ? 800 : 600, color: strong ? '#fff' : mark === 'sunday' ? 'var(--text-faint, #94a3b8)' : mark === 'none' ? 'var(--text-strong, #1e293b)' : '#1e293b' }}>
+            <span style={{ fontSize: compact ? 12 : '0.8125rem', fontWeight: isSelected ? 800 : 600, color: strong ? '#fff' : mark === 'sunday' || mark === 'weekly_off' ? 'var(--text-faint, #94a3b8)' : mark === 'none' ? 'var(--text-strong, #1e293b)' : '#1e293b' }}>
               {Number(date.slice(8))}
             </span>
             {CELL_TAGS[mark] && (

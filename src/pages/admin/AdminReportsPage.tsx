@@ -32,7 +32,7 @@ function exportCSV(summaries: EmployeeSummary[], yearMonth: string, workingDays:
   const headers = [
     'Employee', 'Email', 'Department', 'Working Days',
     'Present', 'Late', 'Absent', 'On Leave', 'Paid Leave', 'LOP (unpaid leave + absent)',
-    ...(hasPayroll ? ['Paid Days', 'Gross Salary', 'Deduction', 'Net Pay'] : []),
+    ...(hasPayroll ? ['Payroll Working Days', 'Paid Days', 'Gross Salary', 'Deduction', 'Net Pay'] : []),
   ]
 
   const dataRows = summaries.map(s => [
@@ -47,6 +47,7 @@ function exportCSV(summaries: EmployeeSummary[], yearMonth: string, workingDays:
     s.paid_leave,
     s.lop,
     ...(hasPayroll ? [
+      s.workingDays ?? '',
       s.paidDays ?? '',
       s.employee.monthly_salary ?? '',
       s.deduction != null ? s.deduction.toFixed(2) : '',
@@ -76,8 +77,8 @@ function exportCSV(summaries: EmployeeSummary[], yearMonth: string, workingDays:
     '',
     [
       'TOTAL', '', '', '',
-      attTotals.present, attTotals.late, attTotals.absent, attTotals.on_leave,
-      ...(payTotals ? [payTotals.gross.toFixed(2), payTotals.ded.toFixed(2), payTotals.net.toFixed(2)] : []),
+      attTotals.present, attTotals.late, attTotals.absent, attTotals.on_leave, '', '',
+      ...(payTotals ? ['', '', payTotals.gross.toFixed(2), payTotals.ded.toFixed(2), payTotals.net.toFixed(2)] : []),
     ].map(csvEscape).join(','),
   ]
 
@@ -158,7 +159,7 @@ export default function AdminReportsPage() {
       <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', padding: '1rem 1.25rem', marginBottom: '1.25rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
           <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: '#1e293b' }}>Attendance calendar</h2>
-          <CalendarLegend marks={['leave', 'half_leave', 'leave_pending', 'holiday', 'choice_holiday', 'present', 'late', 'absent', 'sunday']} />
+          <CalendarLegend marks={['leave', 'half_leave', 'leave_pending', 'holiday', 'choice_holiday', 'present', 'late', 'absent', 'sunday', 'weekly_off']} />
         </div>
         {error || calendar.error ? (
           <div style={{ padding: '1rem 0', color: '#ef4444' }}>{error ?? calendar.error}</div>
@@ -221,13 +222,13 @@ export default function AdminReportsPage() {
               <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
                 <th style={thStyle}>Employee</th>
                 <th style={thStyle}>Department</th>
-                <th style={{ ...thStyle, textAlign: 'center' }} title="Working days so far (Sundays and holidays excluded)">Work Days</th>
+                <th style={{ ...thStyle, textAlign: 'center' }} title="Working days so far (Sundays, holidays and their weekly days off excluded)">Work Days</th>
                 <th style={{ ...thStyle, textAlign: 'center', color: '#166534' }}>Present</th>
                 <th style={{ ...thStyle, textAlign: 'center', color: '#854d0e' }}>Late</th>
                 <th style={{ ...thStyle, textAlign: 'center', color: '#991b1b' }}>Absent</th>
                 <th style={{ ...thStyle, textAlign: 'center', color: '#5b21b6' }}>On Leave</th>
                 {hasPayroll && <>
-                  <th style={{ ...thStyle, textAlign: 'center', color: '#166534' }} title="Days worked plus paid leave">Paid Days</th>
+                  <th style={{ ...thStyle, textAlign: 'center', color: '#166534' }} title="Days worked plus paid leave, out of their working days for the month">Paid Days</th>
                   <th style={{ ...thStyle, textAlign: 'right', color: '#0369a1' }}>Gross</th>
                   <th style={{ ...thStyle, textAlign: 'right', color: '#b91c1c' }}>Deduction</th>
                   <th style={{ ...thStyle, textAlign: 'right', color: '#166534' }}>Net Pay</th>
@@ -260,7 +261,9 @@ export default function AdminReportsPage() {
       {!loading && summaries.length > 0 && (
         <p style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: '#94a3b8' }}>
           "Work Days" = working days (Sundays and public holidays excluded) from the 1st to today, or the full month for past months.
-          Paid Days = days worked + paid leave. Deduction = (Working Days − Paid Days) × Daily Rate, so absences and Loss of Pay are unpaid.
+          Paid Days = days worked + paid leave, out of the employee's working days: the month's working days minus their weekly days off
+          (e.g. 2nd Saturday, set on their profile). Daily Rate = Gross ÷ their working days; Deduction = (their working days − Paid Days) × Daily Rate,
+          so absences and Loss of Pay are unpaid and a weekly day off isn't.
           Absent days (no check-in, no approved leave) count as Loss of Pay; employees can still apply leave for the last 7 days.
         </p>
       )}
@@ -379,6 +382,14 @@ function SummaryRow({ summary: s, showPayroll }: { summary: EmployeeSummary; sho
       {showPayroll && <>
         <td style={{ ...tdStyle, textAlign: 'center', color: '#166534', fontWeight: 600 }}>
           {s.paidDays != null ? s.paidDays : <span style={{ color: '#cbd5e1' }}>—</span>}
+          {s.paidDays != null && s.workingDays != null && (
+            <div
+              title={s.weeklyOffDays > 0 ? `${s.weeklyOffDays} weekly day${s.weeklyOffDays === 1 ? '' : 's'} off this month (e.g. 2nd Saturday)` : undefined}
+              style={{ fontSize: '0.6875rem', fontWeight: 500, color: s.weeklyOffDays > 0 ? '#0369a1' : '#94a3b8' }}
+            >
+              of {s.workingDays}{s.weeklyOffDays > 0 ? ` (−${s.weeklyOffDays} off)` : ''}
+            </div>
+          )}
         </td>
         <td style={{ ...tdStyle, textAlign: 'right', color: '#0369a1', fontWeight: 500 }}>
           {s.employee.monthly_salary != null ? fmt(s.employee.monthly_salary) : <span style={{ color: '#cbd5e1' }}>—</span>}

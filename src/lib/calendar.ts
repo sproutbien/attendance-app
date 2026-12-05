@@ -41,6 +41,41 @@ export function isSunday(date: string) {
   return weekday(date) === 0
 }
 
+// ── Weekly days off (migration 058) ───────────────────────────
+
+/** An employee's working week: 1 = Monday … 6 = Saturday (Sunday is always off). */
+export type WeekSchedule = { work_days?: number[] | null; saturdays_off?: number[] | null }
+
+export const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5, 6]
+
+/** Which Saturday of its month a date is: 1st … 5th */
+export function weekOfMonth(date: string) {
+  return Math.ceil(Number(date.slice(8)) / 7)
+}
+
+/**
+ * True on an employee's weekly day off other than Sunday: a weekday they don't
+ * work, or one of their Saturdays off (e.g. the 2nd). Mirrors is_weekly_off() in SQL.
+ */
+export function isWeeklyOff(date: string, s: WeekSchedule | null | undefined) {
+  const day = weekday(date)
+  if (day === 0 || !s) return false
+  if (!(s.work_days ?? DEFAULT_WORK_DAYS).includes(day)) return true
+  return day === 6 && (s.saturdays_off ?? []).includes(weekOfMonth(date))
+}
+
+/** Short summary, e.g. "Mon–Sat · 2nd & 4th Saturday off" */
+export function describeWeek(s: WeekSchedule | null | undefined) {
+  const days = [...(s?.work_days ?? DEFAULT_WORK_DAYS)].sort()
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const contiguous = days.every((d, i) => i === 0 || d === days[i - 1] + 1)
+  const base = days.length > 2 && contiguous ? `${names[days[0]]}–${names[days[days.length - 1]]}` : days.map(d => names[d]).join(', ')
+  const sats = days.includes(6) ? [...(s?.saturdays_off ?? [])].sort() : []
+  if (!sats.length) return base
+  const ord = sats.map(n => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`)
+  return `${base} · ${ord.length > 1 ? `${ord.slice(0, -1).join(', ')} & ${ord[ord.length - 1]}` : ord[0]} Saturday off`
+}
+
 export function shiftMonth(yearMonth: string, delta: number) {
   const [year, month] = yearMonth.split('-').map(Number)
   const d = new Date(year, month - 1 + delta, 1)
@@ -63,7 +98,7 @@ export function suggestedWorkingDays(yearMonth: string, holidayDates: Iterable<s
 
 // ── Day marks ─────────────────────────────────────────────────
 
-export type DayMark = 'holiday' | 'choice_holiday' | 'leave' | 'half_leave' | 'leave_pending' | 'present' | 'late' | 'absent' | 'sunday' | 'none'
+export type DayMark = 'holiday' | 'choice_holiday' | 'leave' | 'half_leave' | 'leave_pending' | 'present' | 'late' | 'absent' | 'sunday' | 'weekly_off' | 'none'
 
 export const MARK_STYLES: Record<DayMark, { bg: string; text: string; border?: string; code: string; label: string }> = {
   holiday:       { bg: '#2563eb', text: '#fff',    code: 'H',  label: 'Public holiday' },
@@ -75,12 +110,13 @@ export const MARK_STYLES: Record<DayMark, { bg: string; text: string; border?: s
   late:          { bg: '#fef3c7', text: '#92400e', code: 'L',  label: 'Late' },
   absent:        { bg: '#e2e8f0', text: '#475569', code: 'A',  label: 'Absent' },
   sunday:        { bg: '#f8fafc', text: '#cbd5e1', code: 'S',  label: 'Sunday' },
+  weekly_off:    { bg: '#f8fafc', text: '#94a3b8', code: 'WO', label: 'Weekly off' },
   none:          { bg: 'transparent', text: '#cbd5e1', code: '', label: '' },
 }
 
 /**
  * What a single employee-day shows. Precedence:
- * holiday → approved half-day leave → approved leave → pending leave → present/late/absent record → Sunday → absent (past working days since TRACKING_START only)
+ * holiday → approved half-day leave → approved leave → pending leave → present/late/absent record → Sunday → weekly off → absent (past working days since TRACKING_START only)
  */
 export function resolveMark(
   date: string,
@@ -91,6 +127,7 @@ export function resolveMark(
     attendance?: AttendanceRecord['status']
     leave?: 'approved' | 'pending'
     halfDay?: boolean   // approved half-day leave on this date
+    weeklyOff?: boolean // one of the employee's weekly days off (e.g. 2nd Saturday)
   },
 ): DayMark {
   if (opts.holiday) return opts.choice ? 'choice_holiday' : 'holiday'
@@ -101,6 +138,7 @@ export function resolveMark(
   if (opts.attendance === 'late') return 'late'
   if (opts.attendance === 'absent') return 'absent'
   if (isSunday(date)) return 'sunday'
+  if (opts.weeklyOff) return 'weekly_off'
   if (date < today && date >= TRACKING_START) return 'absent'
   return 'none'
 }

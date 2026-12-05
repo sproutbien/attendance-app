@@ -12,6 +12,8 @@ export type Employee = {
   designation: string | null      // job title, e.g. "Senior Designer"
   status: EmployeeStatus
   monthly_salary: number | null
+  work_days?: number[]            // weekdays they work, 1 = Mon … 6 = Sat; Sunday is always off (migration 058)
+  saturdays_off?: number[]        // Saturdays of the month they have off, 1–5 (e.g. [2] = 2nd Saturday)
   phone: string | null            // WhatsApp number, digits with country code
   joining_date: string | null     // leave accrues from this month; null = full year
   date_of_birth: string | null    // birthdays on the admin home page (migration 045)

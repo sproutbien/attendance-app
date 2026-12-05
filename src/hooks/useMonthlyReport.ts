@@ -4,12 +4,14 @@ import { fetchAll, supabase } from '../lib/supabase'
 import type { Employee } from '../types'
 import { TRACKING_START, isSunday, monthDates } from '../lib/calendar'
 import { TRACKED_STATUSES } from '../lib/employees'
-import { loadHolidays } from '../lib/holidays'
+import { holidaysFor, loadHolidays } from '../lib/holidays'
 import { fetchSuperadminIds } from '../lib/superadmins'
 
 export type EmployeeSummary = {
   employee: Pick<Employee, 'id' | 'full_name' | 'email' | 'department' | 'monthly_salary' | 'joining_date'>
-  totalDays: number      // working days so far (Sundays and their holidays excluded)
+  totalDays: number      // working days so far (Sundays, their holidays and weekly days off excluded)
+  weeklyOffDays: number  // their weekly days off this month (e.g. 2nd Saturday) on company working days
+  workingDays: number | null  // payroll working days for them: the month's working days minus weeklyOffDays
   present: number
   late: number
   on_leave: number
@@ -34,7 +36,12 @@ function monthDateRange(yearMonth: string): { start: string; end: string; totalD
   return { start, end, totalDays: lastDay }
 }
 
-/** paidUnits: days worked plus paid leave (each day capped at 1). */
+/** The month's working days, less the employee's own weekly days off (never below 1). */
+function ownWorkingDays(wd: number | null, weeklyOffDays: number) {
+  return wd == null ? null : Math.max(1, wd - weeklyOffDays)
+}
+
+/** paidUnits: days worked plus paid leave (each day capped at 1). wd: the employee's own working days. */
 function computePayroll(paidUnits: number, salary: number | null, wd: number | null) {
   if (wd == null || salary == null) {
     return { paidDays: null, deductedDays: null, deduction: null, netPay: null }
@@ -90,7 +97,9 @@ export function useMonthlyReport(yearMonth: string) {
           .maybeSingle(),
         fetchSuperadminIds(),
       ])
-      const { holidays } = await loadHolidays(start, end)
+      const monthEnd = monthDates(yearMonth).slice(-1)[0]
+      // The whole month: weekly days off after today still come off this month's payroll working days
+      const { holidays } = await loadHolidays(start, monthEnd)
       // Working days so far this month (from TRACKING_START): absent is counted against these, not calendar days.
       // Each person's own choice holidays (e.g. the Onam date they chose) come off their count below.
       const workingDates = monthDates(yearMonth).filter(d => d >= start && d >= TRACKING_START && d <= end && !isSunday(d) && !holidays.common.has(d))
@@ -124,14 +133,18 @@ export function useMonthlyReport(yearMonth: string) {
         if (r.status === 'on_leave') t.on_leave += r.half_day_session ? 0 : 1
       }
 
-      const monthEnd = monthDates(yearMonth).slice(-1)[0]
       // Admins and the superadmin don't check in, so they're left out
       const result: EmployeeSummary[] = (employees ?? []).filter(emp => (!emp.joining_date || emp.joining_date <= monthEnd) && emp.role !== 'admin' && !superadmins.has(emp.id)).map(emp => {
         const t = tally.get(emp.id) ?? empty()
         const lwd = emp.last_working_day as string | null
         const joined = emp.joining_date as string | null
-        const own = holidays.personal.get(emp.id)
-        const totalDays = workingDates.filter(d => (!lwd || d <= lwd) && (!joined || d >= joined) && !own?.has(d)).length
+        // Their own days off: choice holidays and weekly days off (e.g. 2nd Saturday)
+        const own = holidaysFor(holidays, emp.id)
+        const totalDays = workingDates.filter(d => (!lwd || d <= lwd) && (!joined || d >= joined) && !own.has(d)).length
+        // Company working days in the month that are their weekly day off
+        const off = holidays.weeklyOff.get(emp.id)
+        const weeklyOffDays = off ? monthDates(yearMonth).filter(d => off.has(d) && !holidays.common.has(d)).length : 0
+        const empWd = ownWorkingDays(wd, weeklyOffDays)
         const missing = Math.max(0, totalDays - t.present - t.late - t.on_leave)
         // Long leave: days without a record count as (unpaid) leave, not absent
         if (emp.status === 'on_long_leave') t.on_leave += missing
@@ -140,6 +153,8 @@ export function useMonthlyReport(yearMonth: string) {
         return {
           employee: { id: emp.id, full_name: emp.full_name, email: emp.email, department: emp.department, monthly_salary: salary, joining_date: joined },
           totalDays,
+          weeklyOffDays,
+          workingDays: empWd,
           present: t.present,
           late: t.late,
           on_leave: t.on_leave,
@@ -148,7 +163,7 @@ export function useMonthlyReport(yearMonth: string) {
           lop: Math.max(0, t.on_leave - t.paid_leave) + absent,
           absent,
           paidUnits: t.paid_units,
-          ...computePayroll(t.paid_units, salary, wd),
+          ...computePayroll(t.paid_units, salary, empWd),
         }
       })
 
@@ -168,10 +183,10 @@ export function useMonthlyReport(yearMonth: string) {
     setSavingWorkingDays(false)
     if (error) return friendlyError(error)
     setWorkingDays(days)
-    setSummaries(prev => prev.map(s => ({
-      ...s,
-      ...computePayroll(s.paidUnits, s.employee.monthly_salary, days),
-    })))
+    setSummaries(prev => prev.map(s => {
+      const own = ownWorkingDays(days, s.weeklyOffDays)
+      return { ...s, workingDays: own, ...computePayroll(s.paidUnits, s.employee.monthly_salary, own) }
+    }))
     return null
   }, [yearMonth])
 

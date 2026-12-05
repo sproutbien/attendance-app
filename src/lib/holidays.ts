@@ -1,43 +1,72 @@
 import { errorText } from './errors'
 import { supabase } from './supabase'
 import type { HolidayChoice } from '../types'
+import { isWeeklyOff, localDate } from './calendar'
+import type { WeekSchedule } from './calendar'
 
 /**
  * Holidays between two dates: company-wide public holidays, plus each employee's
  * choice holidays (e.g. the Onam date they chose). See migration 027.
+ * Each employee's weekly days off other than Sunday (e.g. 2nd Saturday, migration 058)
+ * come along too: holidaysFor() and holidayName() treat them as days off.
  */
 export type HolidayCalendar = {
   common: Map<string, string>                     // date → name, for everyone
   personal: Map<string, Map<string, string>>      // employee → date → name
+  weeklyOff: Map<string, Set<string>>             // employee → their weekly days off
 }
 
-export const NO_HOLIDAYS: HolidayCalendar = { common: new Map(), personal: new Map() }
+export const NO_HOLIDAYS: HolidayCalendar = { common: new Map(), personal: new Map(), weeklyOff: new Map() }
+
+export const WEEKLY_OFF = 'Weekly off'
+
+function datesBetween(start: string, end: string) {
+  const out: string[] = []
+  for (const d = new Date(start + 'T00:00:00'); localDate(d) <= end; d.setDate(d.getDate() + 1)) out.push(localDate(d))
+  return out
+}
 
 /** Admins get everyone's choice holidays; employees get their own. */
 export async function loadHolidays(start: string, end: string): Promise<{ holidays: HolidayCalendar; error: string | null }> {
-  const [pub, choice] = await Promise.all([
+  const [pub, choice, week] = await Promise.all([
     supabase.from('public_holidays').select('date, name').gte('date', start).lte('date', end),
     supabase.rpc('choice_holidays_between', { p_from: start, p_to: end }),
+    // Admins get everyone's working week; employees their own (migration 058)
+    supabase.from('employees').select('id, work_days, saturdays_off'),
   ])
   const personal: HolidayCalendar['personal'] = new Map()
   for (const r of (choice.data ?? []) as { employee_id: string; date: string; name: string }[]) {
     if (!personal.has(r.employee_id)) personal.set(r.employee_id, new Map())
     personal.get(r.employee_id)!.set(r.date, r.name)
   }
+  const weeklyOff: HolidayCalendar['weeklyOff'] = new Map()
+  const range = datesBetween(start, end)
+  for (const e of (week.data ?? []) as ({ id: string } & WeekSchedule)[]) {
+    const off = range.filter(d => isWeeklyOff(d, e))
+    if (off.length) weeklyOff.set(e.id, new Set(off))
+  }
   return {
-    holidays: { common: new Map((pub.data ?? []).map(h => [h.date, h.name])), personal },
-    error: errorText(pub.error ?? choice.error) ?? null,
+    holidays: { common: new Map((pub.data ?? []).map(h => [h.date, h.name])), personal, weeklyOff },
+    error: errorText(pub.error ?? choice.error ?? week.error) ?? null,
   }
 }
 
-/** One employee's holidays: public ones plus their own choice dates. */
+/** One employee's days off: public holidays, their own choice dates and their weekly days off. */
 export function holidaysFor(h: HolidayCalendar, employeeId: string | undefined): Map<string, string> {
   const own = employeeId ? h.personal.get(employeeId) : undefined
-  return own ? new Map([...h.common, ...own]) : h.common
+  const off = employeeId ? h.weeklyOff.get(employeeId) : undefined
+  if (!own && !off) return h.common
+  // A holiday's own name wins over "Weekly off" on the same date
+  return new Map([...[...(off ?? [])].map(d => [d, WEEKLY_OFF] as const), ...h.common, ...(own ?? [])])
 }
 
 export function holidayName(h: HolidayCalendar, employeeId: string, date: string) {
-  return h.common.get(date) ?? h.personal.get(employeeId)?.get(date)
+  return h.common.get(date) ?? h.personal.get(employeeId)?.get(date) ?? (h.weeklyOff.get(employeeId)?.has(date) ? WEEKLY_OFF : undefined)
+}
+
+/** A weekly day off that isn't also a public or choice holiday */
+export function isWeeklyOffFor(h: HolidayCalendar, employeeId: string, date: string) {
+  return !!h.weeklyOff.get(employeeId)?.has(date) && !h.common.has(date) && !h.personal.get(employeeId)?.has(date)
 }
 
 /**

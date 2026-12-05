@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { TRACKED_STATUSES } from '../lib/employees'
 import { localDate, isSunday } from '../lib/calendar'
 import { addDays } from '../lib/leave'
-import { loadHolidays } from '../lib/holidays'
+import { holidayName, loadHolidays } from '../lib/holidays'
 import { fetchSuperadminIds } from '../lib/superadmins'
 import type { AttendanceRecord, Employee } from '../types'
 
@@ -95,6 +95,7 @@ export function useWeekOverview() {
         for (const p of people) {
           if (p.joining_date && p.joining_date > date) continue
           if (p.role === 'admin' || superadmins.has(p.id)) continue   // admins don't check in (still listed for birthdays)
+          if (!records.has(`${p.id}|${date}`) && holidayName(hol.holidays, p.id, date)) continue   // their choice holiday or weekly day off
           const status = records.get(`${p.id}|${date}`) ?? (p.status === 'on_long_leave' ? 'on_leave' : 'absent')
           if (status === 'present') day.on_time++
           else if (status === 'late') { day.late++; lateDates.set(p.id, [...(lateDates.get(p.id) ?? []), date]) }
