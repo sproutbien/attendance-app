@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { CalendarOff, CircleCheck, Clock, Coffee, LogIn, LogOut, Percent, UserX } from 'lucide-react'
+import { CalendarOff, CircleCheck, Clock, Coffee, Hourglass, LogIn, LogOut, Percent, UserX } from 'lucide-react'
 import { useAdminAttendance } from '../../hooks/useAdminAttendance'
 import type { AdminAttendanceRow } from '../../hooks/useAdminAttendance'
 import { STATUS_COLORS, STATUS_LABELS } from '../../types'
-import type { AttendanceRecord } from '../../types'
 import { fmtDuration, minBreakTopUp, totalBreakSeconds } from '../../lib/breaks'
 import { useShifts } from '../../hooks/useShifts'
 import { supabase } from '../../lib/supabase'
 import { fmtPermissionTime } from '../../lib/requests'
 import type { Shift } from '../../types'
 import { localDate } from '../../lib/calendar'
+import { at, fmtClock, onShift } from '../../lib/shifts'
+import { NO_HOLIDAYS, holidayName, loadHolidays } from '../../lib/holidays'
+import type { HolidayCalendar } from '../../lib/holidays'
 import { selfieExpired, selfieUrls } from '../../lib/selfies'
 import { SelfieCell, SelfieReview } from '../../components/SelfieAdmin'
 import { LocationCell } from '../../components/GeofenceAdmin'
@@ -48,15 +50,52 @@ function fmtTime(iso: string | null | undefined) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-const SUMMARY_CONFIG: Array<{ status: AttendanceRecord['status']; label: string; icon: ReactNode; color: string; accent: string; bg: string }> = [
-  { status: 'present',  label: 'Present',  icon: <CircleCheck size={16} />, color: '#166534', accent: '#16a34a', bg: '#dcfce7' },
-  { status: 'late',     label: 'Late',     icon: <Clock size={16} />,       color: '#854d0e', accent: '#ca8a04', bg: '#fef9c3' },
-  { status: 'absent',   label: 'Absent',   icon: <UserX size={16} />,       color: '#991b1b', accent: '#dc2626', bg: '#fee2e2' },
-  { status: 'on_leave', label: 'On Leave', icon: <CalendarOff size={16} />, color: '#5b21b6', accent: '#7c3aed', bg: '#ede9fe' },
-]
+// ── Where each person stands on the day ──────────────────────
+// Someone whose shift hasn't started yet (e.g. an evening or night shift) isn't "not in";
+// a weekly day off or holiday isn't "absent"; late arrivals are still checked in.
+
+type DayState =
+  | { kind: 'in'; late: boolean }                 // checked in (on time or late)
+  | { kind: 'later'; startsAt: string }           // today, their shift hasn't started yet
+  | { kind: 'missing'; over: boolean }            // no check-in; over = their shift has ended (or a past day)
+  | { kind: 'leave' }
+  | { kind: 'off'; name: string }                 // weekly day off or holiday
+
+type Bucket = 'in' | 'late' | 'missing' | 'later' | 'away'
+
+function dayState(row: AdminAttendanceRow, shift: Shift | null, date: string, today: string, now: number, holidays: HolidayCalendar): DayState {
+  const r = row.record
+  if (r?.check_in_time || r?.status === 'present' || r?.status === 'late') return { kind: 'in', late: r.status === 'late' }
+  if (row.effectiveStatus === 'on_leave') return { kind: 'leave' }
+  if (r?.status === 'absent') return { kind: 'missing', over: true }   // marked absent by an admin
+  const off = holidayName(holidays, row.employee.id, date)
+  if (off) return { kind: 'off', name: off }
+  if (date === today && shift) {
+    if (now < at(date, shift.start_time).getTime()) return { kind: 'later', startsAt: fmtClock(shift.start_time) }
+    return { kind: 'missing', over: now >= onShift(date, shift, shift.end_time).getTime() }
+  }
+  return { kind: 'missing', over: date < today }
+}
+
+function inBucket(s: DayState, b: Bucket) {
+  if (b === 'late') return s.kind === 'in' && s.late
+  if (b === 'away') return s.kind === 'leave' || s.kind === 'off'
+  return s.kind === b
+}
+
+/** The status chip in the table */
+function stateChip(s: DayState): { label: string; bg: string; text: string } {
+  switch (s.kind) {
+    case 'in':      return s.late ? { label: 'Late', ...STATUS_COLORS.late } : { label: 'Present', ...STATUS_COLORS.present }
+    case 'leave':   return { label: STATUS_LABELS.on_leave, ...STATUS_COLORS.on_leave }
+    case 'off':     return { label: s.name, bg: '#f1f5f9', text: '#475569' }
+    case 'later':   return { label: `Shift at ${s.startsAt}`, bg: '#e0f2fe', text: '#075985' }
+    case 'missing': return s.over ? { label: 'Absent', ...STATUS_COLORS.absent } : { label: 'Not in yet', bg: '#ffedd5', text: '#9a3412' }
+  }
+}
 
 /** First names, at most three, then "+n more". */
-function nameList(rows: AdminAttendanceRow[]) {
+function nameList(rows: { employee: AdminAttendanceRow['employee'] }[]) {
   if (rows.length === 0) return 'No one'
   const names = rows.slice(0, 3).map(r => r.employee.full_name.split(' ')[0]).join(', ')
   return rows.length > 3 ? `${names} +${rows.length - 3} more` : names
@@ -68,7 +107,7 @@ export default function AdminAttendancePage() {
   const { dayShift } = useShifts()
   const [search, setSearch] = useState('')
   const [deptFilter, setDeptFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState<AttendanceRecord['status'] | ''>('')
+  const [statusFilter, setStatusFilter] = useState<Bucket | ''>('')
 
   const { rows, loading, error } = useAdminAttendance(selectedDate)
   const dayRequests = useDayRequests(selectedDate)
@@ -78,12 +117,39 @@ export default function AdminAttendancePage() {
   const [wishing, setWishing] = useState<string | null>(null)   // occasion key with the wish dialog open
   const wishingOccasion = celebrations.occasions?.find(o => o.key === wishing) ?? null
 
-  // Summary counts from unfiltered rows
-  const summaryCounts = useMemo(() => {
-    const counts: Record<AttendanceRecord['status'], number> = { present: 0, late: 0, absent: 0, on_leave: 0 }
-    for (const r of rows) counts[r.effectiveStatus]++
-    return counts
-  }, [rows])
+  // The clock moves people from "Shift later" to "Not in yet" as their shift starts
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // Weekly days off and holidays on the day: those people aren't absent
+  const [holidays, setHolidays] = useState<HolidayCalendar>(NO_HOLIDAYS)
+  useEffect(() => {
+    let cancelled = false
+    loadHolidays(selectedDate, selectedDate).then(({ holidays }) => { if (!cancelled) setHolidays(holidays) })
+    return () => { cancelled = true }
+  }, [selectedDate])
+
+  const states = useMemo(() => new Map(rows.map(r => [
+    r.employee.id, dayState(r, dayShift(r.employee.id, selectedDate), selectedDate, today, nowMs, holidays),
+  ])), [rows, dayShift, selectedDate, today, nowMs, holidays])
+  const stateOf = (r: AdminAttendanceRow) => states.get(r.employee.id)!
+
+  // Who is in each card, from unfiltered rows
+  const buckets = useMemo(() => {
+    const out: Record<Bucket, AdminAttendanceRow[]> = { in: [], late: [], missing: [], later: [], away: [] }
+    for (const r of rows) {
+      const st = states.get(r.employee.id)
+      if (!st) continue
+      for (const b of Object.keys(out) as Bucket[]) if (inBucket(st, b)) out[b].push(r)
+    }
+    // Soonest shift first
+    const start = (r: AdminAttendanceRow) => dayShift(r.employee.id, selectedDate)?.start_time ?? ''
+    out.later.sort((a, b) => start(a).localeCompare(start(b)))
+    return out
+  }, [rows, states, dayShift, selectedDate])
 
   // Unique departments for the filter dropdown
   const departments = useMemo(() => {
@@ -96,10 +162,10 @@ export default function AdminAttendancePage() {
     return rows.filter(r => {
       if (search && !r.employee.full_name.toLowerCase().includes(search.toLowerCase())) return false
       if (deptFilter && r.employee.department !== deptFilter) return false
-      if (statusFilter && r.effectiveStatus !== statusFilter) return false
+      if (statusFilter && !inBucket(states.get(r.employee.id)!, statusFilter)) return false
       return true
     })
-  }, [rows, search, deptFilter, statusFilter])
+  }, [rows, search, deptFilter, statusFilter, states])
 
   const isToday = selectedDate === today
 
@@ -107,15 +173,16 @@ export default function AdminAttendancePage() {
   const glance = useMemo(() => {
     const ins = rows.flatMap(r => (r.record?.check_in_time ? [new Date(r.record.check_in_time)] : []))
     const avgIn = ins.length ? Math.round(ins.reduce((a, d) => a + d.getHours() * 60 + d.getMinutes(), 0) / ins.length) : null
-    const expected = rows.length - summaryCounts.on_leave
+    // Due so far: checked in, plus those whose shift has started without them
+    const expected = buckets.in.length + buckets.missing.length
     return {
-      rate: expected > 0 ? (summaryCounts.present + summaryCounts.late) / expected : null,
+      rate: expected > 0 ? buckets.in.length / expected : null,
       working: rows.filter(r => r.record?.check_in_time && !r.record.check_out_time && !r.record.break_started_at).length,
       onBreak: rows.filter(r => r.record?.break_started_at && !r.record.check_out_time).length,
       checkedOut: rows.filter(r => r.record?.check_out_time).length,
       avgIn: avgIn == null ? null : fmtTime(new Date(2000, 0, 1, Math.floor(avgIn / 60), avgIn % 60).toISOString()),
     }
-  }, [rows, summaryCounts])
+  }, [rows, buckets])
 
   // Selfie / Location columns: shown while the rule is on, or when the day has data for them
   const [rules, setRules] = useCheckInRules()
@@ -193,17 +260,15 @@ export default function AdminAttendancePage() {
       )}
 
       {/* Summary cards — click one to filter the table */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
-        {SUMMARY_CONFIG.map(({ status, label, icon, color, accent, bg }) => {
-          const active = statusFilter === status
-          const people = rows.filter(r => r.effectiveStatus === status)
-          const share = rows.length ? Math.round((summaryCounts[status] / rows.length) * 100) : 0
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
+        {cardsFor(isToday, buckets, stateOf).map(({ bucket, label, icon, color, accent, bg, count, of, note }) => {
+          const active = statusFilter === bucket
           return (
             <button
-              key={status}
+              key={bucket}
               type="button"
               aria-pressed={active}
-              onClick={() => setStatusFilter(sf => sf === status ? '' : status)}
+              onClick={() => setStatusFilter(sf => sf === bucket ? '' : bucket)}
               style={{
                 textAlign: 'left',
                 font: 'inherit',
@@ -225,34 +290,32 @@ export default function AdminAttendancePage() {
                 <span style={{ fontSize: '0.8125rem', fontWeight: 700, color, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   {label}
                 </span>
-                {!loading && rows.length > 0 && (
-                  <span style={{ marginLeft: 'auto', fontSize: '0.75rem', fontWeight: 600, color, background: bg, padding: '1px 8px', borderRadius: 99 }}>
-                    {share}%
-                  </span>
-                )}
               </div>
               <div style={{ marginTop: '0.625rem', display: 'flex', alignItems: 'baseline', gap: '0.375rem' }}>
                 <span style={{ fontSize: '2.25rem', fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>
-                  {loading ? '—' : summaryCounts[status]}
+                  {loading ? '—' : count}
                 </span>
-                {!loading && <span style={{ fontSize: '0.875rem', color: '#94a3b8' }}>/ {rows.length}</span>}
+                {!loading && <span style={{ fontSize: '0.875rem', color: '#94a3b8' }}>{of}</span>}
               </div>
               <div
-                title={people.map(r => r.employee.full_name).join(', ')}
+                title={note.title}
                 style={{ marginTop: '0.5rem', minHeight: '1.2em', fontSize: '0.8125rem', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
-                {loading ? '' : status === 'absent' && isToday && people.length > 0 ? `Not in yet: ${nameList(people)}` : nameList(people)}
+                {loading ? '' : note.text}
               </div>
             </button>
           )
         })}
       </div>
 
+      {/* Today's line-up: everyone in shift order of where they stand */}
+      {!loading && isToday && rows.length > 0 && <DayBar buckets={buckets} total={rows.length} />}
+
       {/* The day at a glance */}
       {!loading && rows.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 1.5rem', alignItems: 'center', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '0.75rem 1.125rem', marginBottom: '1.5rem' }}>
           <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#1e293b' }}>{isToday ? 'Right now' : 'That day'}</span>
-          <Glance icon={<Percent size={14} />} label="Attendance" value={glance.rate == null ? '—' : `${Math.round(glance.rate * 100)}%`} title="Present + late ÷ everyone not on leave" />
+          <Glance icon={<Percent size={14} />} label="Attendance" value={glance.rate == null ? '—' : `${Math.round(glance.rate * 100)}%`} title="Checked in (on time or late) ÷ everyone whose shift has started, not counting leave, days off or shifts later today" />
           {isToday && <Glance icon={<LogIn size={14} />} label="Working now" value={glance.working} />}
           {isToday && <Glance icon={<Coffee size={14} />} label="On break" value={glance.onBreak} />}
           <Glance icon={<LogOut size={14} />} label="Checked out" value={glance.checkedOut} />
@@ -285,14 +348,15 @@ export default function AdminAttendancePage() {
         </select>
         <select
           value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value as AttendanceRecord['status'] | '')}
+          onChange={e => setStatusFilter(e.target.value as Bucket | '')}
           style={{ ...filterInput, flex: '0 1 160px' }}
         >
           <option value="">All Statuses</option>
-          <option value="present">Present</option>
+          <option value="in">Checked in</option>
           <option value="late">Late</option>
-          <option value="absent">Absent</option>
-          <option value="on_leave">On Leave</option>
+          <option value="missing">{isToday ? 'Not in yet / absent' : 'Absent'}</option>
+          {isToday && <option value="later">Shift later today</option>}
+          <option value="away">On leave / day off</option>
         </select>
         {(search || deptFilter || statusFilter) && (
           <button
@@ -328,6 +392,7 @@ export default function AdminAttendancePage() {
                 <AttendanceTableRow
                   key={row.employee.id}
                   row={row}
+                  state={stateOf(row)}
                   shift={dayShift(row.employee.id, selectedDate)}
                   tags={dayRequests.get(row.employee.id)}
                   selfieUrl={row.record?.selfie_path ? selfies[row.record.selfie_path] : undefined}
@@ -492,8 +557,9 @@ function Glance({ icon, label, value, title }: { icon: ReactNode; label: string;
   )
 }
 
-function AttendanceTableRow({ row, shift, tags, selfieUrl, onSelfie, showSelfie, showLocation }: {
+function AttendanceTableRow({ row, state, shift, tags, selfieUrl, onSelfie, showSelfie, showLocation }: {
   row: AdminAttendanceRow
+  state: DayState
   shift: Shift | null
   tags?: string[]
   selfieUrl: string | undefined
@@ -501,7 +567,7 @@ function AttendanceTableRow({ row, shift, tags, selfieUrl, onSelfie, showSelfie,
   showSelfie: boolean
   showLocation: boolean
 }) {
-  const colors = STATUS_COLORS[row.effectiveStatus]
+  const chip = stateChip(state)
   const topUp = minBreakTopUp(row.record, shift)
   return (
     <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
@@ -517,13 +583,14 @@ function AttendanceTableRow({ row, shift, tags, selfieUrl, onSelfie, showSelfie,
           display: 'inline-block',
           padding: '2px 10px',
           borderRadius: 99,
-          background: colors.bg,
-          color: colors.text,
+          background: chip.bg,
+          color: chip.text,
           fontWeight: 500,
           fontSize: '0.8125rem',
         }}>
-          {STATUS_LABELS[row.effectiveStatus]}
+          {chip.label}
         </span>
+        {shift && <div style={{ marginTop: 3, fontSize: '0.6875rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>{shift.name} · {fmtClock(shift.start_time)}</div>}
       </td>
       <td style={tdStyle}>{fmtTime(row.record?.check_in_time)}</td>
       {showSelfie && (
@@ -631,4 +698,88 @@ function useDayRequests(date: string) {
     return () => { cancelled = true }
   }, [date])
   return tags
+}
+
+// ── Summary cards ────────────────────────────────────────────
+
+type Card = {
+  bucket: Bucket; label: string; icon: ReactNode; color: string; accent: string; bg: string
+  count: number; of: string; note: { text: string; title: string }
+}
+
+const names = (rows: AdminAttendanceRow[]) => rows.map(r => r.employee.full_name).join(', ')
+
+/**
+ * Checked in counts everyone who came, late or not (Late is the part of it that came late).
+ * Today, people whose shift starts later get their own card instead of "Not in yet".
+ */
+function cardsFor(isToday: boolean, b: Record<Bucket, AdminAttendanceRow[]>, stateOf: (r: AdminAttendanceRow) => DayState): Card[] {
+  const due = b.in.length + b.missing.length
+  const absentNow = b.missing.filter(r => { const s = stateOf(r); return s.kind === 'missing' && s.over })
+  const onTime = b.in.length - b.late.length
+  const cards: Card[] = [
+    {
+      bucket: 'in', label: 'Checked in', icon: <CircleCheck size={16} />, color: '#166534', accent: '#16a34a', bg: '#dcfce7',
+      count: b.in.length, of: `/ ${due} due`,
+      note: { text: b.in.length ? `${onTime} on time · ${b.late.length} late` : 'No one yet', title: names(b.in) },
+    },
+    {
+      bucket: 'late', label: 'Late', icon: <Clock size={16} />, color: '#854d0e', accent: '#ca8a04', bg: '#fef9c3',
+      count: b.late.length, of: `of ${b.in.length} in`,
+      note: { text: nameList(b.late), title: names(b.late) },
+    },
+    {
+      bucket: 'missing', label: isToday ? 'Not in yet' : 'Absent', icon: <UserX size={16} />, color: '#991b1b', accent: '#dc2626', bg: '#fee2e2',
+      count: b.missing.length, of: `/ ${due} due`,
+      note: {
+        text: isToday && absentNow.length ? `${absentNow.length} shift over · ${nameList(b.missing)}` : nameList(b.missing),
+        title: names(b.missing),
+      },
+    },
+  ]
+  if (isToday) {
+    cards.push({
+      bucket: 'later', label: 'Shift later', icon: <Hourglass size={16} />, color: '#075985', accent: '#0284c7', bg: '#e0f2fe',
+      count: b.later.length, of: 'not due yet',
+      note: {
+        text: b.later.length
+          ? b.later.slice(0, 3).map(r => { const s = stateOf(r); return `${r.employee.full_name.split(' ')[0]} ${s.kind === 'later' ? s.startsAt : ''}` }).join(', ') + (b.later.length > 3 ? ` +${b.later.length - 3} more` : '')
+          : 'No one',
+        title: names(b.later),
+      },
+    })
+  }
+  cards.push({
+    bucket: 'away', label: 'Leave / off', icon: <CalendarOff size={16} />, color: '#5b21b6', accent: '#7c3aed', bg: '#ede9fe',
+    count: b.away.length, of: 'not due',
+    note: { text: nameList(b.away), title: names(b.away) },
+  })
+  return cards
+}
+
+/** One stacked bar for today: on time, late, not in yet, shift later, leave / off. */
+function DayBar({ buckets: b, total }: { buckets: Record<Bucket, AdminAttendanceRow[]>; total: number }) {
+  const parts = [
+    { label: 'On time', n: b.in.length - b.late.length, color: '#16a34a' },
+    { label: 'Late', n: b.late.length, color: '#eab308' },
+    { label: 'Not in yet', n: b.missing.length, color: '#ef4444' },
+    { label: 'Shift later', n: b.later.length, color: '#38bdf8' },
+    { label: 'Leave / off', n: b.away.length, color: '#a78bfa' },
+  ].filter(p => p.n > 0)
+  return (
+    <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '0.75rem 1.125rem', marginBottom: '1rem' }}>
+      <div role="img" aria-label={parts.map(p => `${p.label} ${p.n}`).join(', ')}
+        style={{ display: 'flex', height: 12, borderRadius: 99, overflow: 'hidden', background: '#f1f5f9', gap: 2 }}>
+        {parts.map(p => <div key={p.label} title={`${p.label}: ${p.n}`} style={{ flex: p.n, background: p.color }} />)}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem 1rem', marginTop: '0.5rem', fontSize: '0.75rem', color: '#475569' }}>
+        {parts.map(p => (
+          <span key={p.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <i style={{ width: 8, height: 8, borderRadius: 99, background: p.color }} />{p.label} <b style={{ color: '#0f172a' }}>{p.n}</b>
+          </span>
+        ))}
+        <span style={{ marginLeft: 'auto', color: '#94a3b8' }}>{total} on staff</span>
+      </div>
+    </div>
+  )
 }
