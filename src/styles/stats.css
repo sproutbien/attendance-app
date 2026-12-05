@@ -235,7 +235,7 @@
 .st-swatch-half { background: linear-gradient(to bottom, var(--c-leave) 50%, var(--c-on-time) 50%); }
 
 /* Team Stats: Day breakdown + "right now" column */
-.st-now-facts { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.st-now-facts { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); margin-bottom: 10px; }
 .st-now-facts b small { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .st-now-off { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-soft); font-size: 13px; color: var(--text); }
 .st-now-missing { margin: 0 0 4px; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

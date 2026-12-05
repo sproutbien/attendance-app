@@ -1,11 +1,14 @@
 import { Link } from 'react-router-dom'
 import { CalendarClock, CalendarX, CircleCheck, ClipboardCheck, FilePen, Hourglass } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import EmployeeAvatar from '../employees/EmployeeAvatar'
 import { isSunday } from '../../lib/calendar'
 import { holidayName } from '../../lib/holidays'
 import { LEAVE_TYPE_LABELS, addDays } from '../../lib/leave'
 import { WEEK_DAYS } from '../../hooks/useTeamNow'
+import { useShifts } from '../../hooks/useShifts'
+import { at, fmtClock } from '../../lib/shifts'
 import type { TeamNow, WeekLeave } from '../../hooks/useTeamNow'
 import type { TeamMember } from '../../hooks/useTeamStats'
 
@@ -29,7 +32,16 @@ export function WhosOut({ now, people }: { now: TeamNow; people: TeamMember[] })
   const outToday = leavesOn(today)
   const fullOut = new Set(outToday.filter(l => l.duration === 'full' && l.status === 'approved').map(l => l.employee_id))
   const inNow = staff.filter(p => now.checkedIn.has(p.id))
-  const notIn = staff.filter(p => !now.checkedIn.has(p.id) && !fullOut.has(p.id) && !holidayName(now.holidays, p.id, today))
+  const notCheckedIn = staff.filter(p => !now.checkedIn.has(p.id) && !fullOut.has(p.id) && !holidayName(now.holidays, p.id, today))
+  // Evening and night shifts that haven't started yet aren't "not in" — they're not due yet
+  const { dayShift } = useShifts()
+  const clock = useMinuteClock()
+  const startOf = (id: string) => dayShift(id, today)?.start_time
+  const later = notCheckedIn
+    .filter(p => { const s = startOf(p.id); return !!s && clock < at(today, s).getTime() })
+    .sort((a, b) => (startOf(a.id) ?? '').localeCompare(startOf(b.id) ?? ''))
+  const notIn = notCheckedIn.filter(p => !later.includes(p))
+  const due = inNow.length + notIn.length
 
   // Rest of the week
   const upcoming = Array.from({ length: WEEK_DAYS - 1 }, (_, i) => addDays(today, i + 1)).map(d => ({
@@ -47,15 +59,21 @@ export function WhosOut({ now, people }: { now: TeamNow; people: TeamMember[] })
         <p className="st-now-off"><CalendarX size={15} /> {offToday} — no one is due in today</p>
       ) : (
         <div className="st-facts st-now-facts">
-          <div className="st-fact"><span>In</span><b>{inNow.length}<small> / {staff.length - fullOut.size}</small></b></div>
-          <div className="st-fact"><span>On leave</span><b>{outToday.filter(l => l.status === 'approved').length}</b></div>
+          <div className="st-fact" title="Checked in, on time or late, out of everyone whose shift has started"><span>In</span><b>{inNow.length}<small> / {due}</small></b></div>
           <div className="st-fact"><span>Not in yet</span><b>{notIn.length}</b></div>
+          <div className="st-fact" title="Shift starts later today"><span>Shift later</span><b>{later.length}</b></div>
+          <div className="st-fact"><span>On leave</span><b>{outToday.filter(l => l.status === 'approved').length}</b></div>
         </div>
       )}
 
       {!offToday && notIn.length > 0 && (
         <p className="st-now-missing" title={notIn.map(p => p.full_name).join(', ')}>
           <b>Not in yet:</b> {notIn.map(p => p.full_name.split(' ')[0]).join(', ')}
+        </p>
+      )}
+      {!offToday && later.length > 0 && (
+        <p className="st-now-missing" title={later.map(p => `${p.full_name} · ${fmtClock(startOf(p.id)!)}`).join(', ')}>
+          <b>Shift later:</b> {later.map(p => `${p.full_name.split(' ')[0]} ${fmtClock(startOf(p.id)!)}`).join(', ')}
         </p>
       )}
 
@@ -94,6 +112,16 @@ export function WhosOut({ now, people }: { now: TeamNow; people: TeamMember[] })
       )}
     </section>
   )
+}
+
+/** Now, updated every minute, so people move from "Shift later" to "Not in yet" as their shift starts. */
+function useMinuteClock() {
+  const [t, setT] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setT(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  return t
 }
 
 function leaveText(l: WeekLeave) {
