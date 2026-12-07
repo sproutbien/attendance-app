@@ -100,7 +100,11 @@ export function useOnboardingTemplate() {
   }
 }
 
-export type OnboardingProgress = { done: number; total: number; review: 'todo' | 'ready' | 'resend' | 'verified' }
+export type OnboardingProgress = {
+  done: number; total: number                 // whole checklist, admin steps included
+  mine: number; mineLeft: number              // the employee's own steps, and how many of them are still open
+  review: 'todo' | 'ready' | 'resend' | 'verified'
+}
 
 /** Admin: done / total per employee who has a checklist, and where their document review stands. */
 export function useOnboardingOverview() {
@@ -113,9 +117,9 @@ export function useOnboardingOverview() {
     ])
     const verified = new Set((r.data ?? []).map(x => x.employee_id))
     const resend = new Set((d.data ?? []).map(x => x.employee_id))
-    const m = new Map<string, OnboardingProgress & { mine: number; mineLeft: number }>()
+    const m = new Map<string, OnboardingProgress>()
     for (const row of t.data ?? []) {
-      const p = m.get(row.employee_id) ?? { done: 0, total: 0, review: 'todo', mine: 0, mineLeft: 0 }
+      const p: OnboardingProgress = m.get(row.employee_id) ?? { done: 0, total: 0, review: 'todo', mine: 0, mineLeft: 0 }
       p.total++
       if (row.assignee === 'employee') p.mine++
       if (row.done_at) p.done++

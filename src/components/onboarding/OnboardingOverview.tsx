@@ -46,13 +46,16 @@ export default function OnboardingOverview({ employees, progress, onConfirm }: {
                     ...(p.review === 'ready' ? { background: 'var(--brand-100)', color: 'var(--brand-800)' } : { background: '#fef3c7', color: '#92400e' }) }}>
                     {p.review === 'ready' ? 'Ready for review' : 'Re-send requested'}
                   </span>
-                ) : (
+                ) : p.mine > 0 ? (
+                  // Only the employee's own steps: the admin's steps aren't something they're waiting on.
                   <span style={{ width: 90 }}>
                     <span style={{ display: 'block', height: 6, borderRadius: 99, background: '#e2e8f0', overflow: 'hidden' }}>
-                      <span style={{ display: 'block', width: `${(p.done / p.total) * 100}%`, height: '100%', background: 'var(--brand-600)' }} />
+                      <span style={{ display: 'block', width: `${((p.mine - p.mineLeft) / p.mine) * 100}%`, height: '100%', background: 'var(--brand-600)' }} />
                     </span>
-                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{p.done} of {p.total} done</span>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{p.mine - p.mineLeft} of {p.mine} done</span>
                   </span>
+                ) : (
+                  <span style={{ fontSize: '0.75rem', color: '#64748b', whiteSpace: 'nowrap' }}>Your steps left</span>
                 )}
               </Link>
             )
