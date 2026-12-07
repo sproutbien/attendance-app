@@ -1,7 +1,7 @@
 import { errorText } from './errors'
 import { supabase } from './supabase'
 import type { HolidayChoice } from '../types'
-import { isWeeklyOff, localDate } from './calendar'
+import { datesBetween, isWeeklyOff } from './calendar'
 import type { WeekSchedule } from './calendar'
 
 /**
@@ -19,12 +19,6 @@ export type HolidayCalendar = {
 export const NO_HOLIDAYS: HolidayCalendar = { common: new Map(), personal: new Map(), weeklyOff: new Map() }
 
 export const WEEKLY_OFF = 'Weekly off'
-
-function datesBetween(start: string, end: string) {
-  const out: string[] = []
-  for (const d = new Date(start + 'T00:00:00'); localDate(d) <= end; d.setDate(d.getDate() + 1)) out.push(localDate(d))
-  return out
-}
 
 /** Admins get everyone's choice holidays; employees get their own. */
 export async function loadHolidays(start: string, end: string): Promise<{ holidays: HolidayCalendar; error: string | null }> {

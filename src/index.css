@@ -139,6 +139,43 @@ a {
   .emp-cell:hover .emp-actions, .emp-cell:focus-within .emp-actions { opacity: 1; visibility: visible; }
 }
 
+/* Admin Employees: rows open the preview panel */
+.emp-row { border-bottom: 1px solid #f1f5f9; cursor: pointer; transition: background 0.12s; }
+.emp-row:hover { background: #f8faf9; }
+.emp-row.is-selected { background: #f0fdf4; }
+.emp-tab {
+  height: 40px; padding: 0 0.75rem; border: none; border-bottom: 2px solid transparent; background: none;
+  font: inherit; font-size: 0.875rem; color: #475569; cursor: pointer; white-space: nowrap;
+}
+.emp-tab:hover { color: #0f172a; }
+.emp-tab[aria-selected="true"] { border-bottom-color: var(--brand-600); color: #0f172a; font-weight: 600; }
+.emp-tab .n { color: #64748b; font-weight: 500; margin-left: 4px; }
+
+/* Employee preview: a panel from the right (full width on phones) */
+.emp-preview-backdrop {
+  position: fixed; inset: 0; z-index: 40; background: rgba(15, 23, 42, 0.28);
+  display: flex; justify-content: flex-end; animation: emp-fade 0.15s ease;
+}
+.emp-preview {
+  width: min(480px, 100vw); height: 100%; overflow-y: auto; box-sizing: border-box;
+  background: #f4f7f5; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.875rem;
+  box-shadow: -12px 0 40px rgba(15, 23, 42, 0.18); animation: emp-slide 0.18s ease;
+}
+.emp-preview-card { background: #fff; border: 1px solid #e2e8e4; border-radius: 14px; padding: 1rem; }
+.emp-preview-h { margin: 0 0 0.75rem; font-size: 0.9375rem; font-weight: 700; color: #0f172a; }
+.emp-preview-close {
+  width: 40px; height: 40px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #475569; cursor: pointer;
+}
+.emp-preview-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 0.875rem; border-radius: 10px;
+  border: 1px solid #d5ddd8; background: #fff; color: #334155; font-size: 0.875rem; font-weight: 500; text-decoration: none;
+}
+.emp-preview-btn.is-primary { background: var(--brand-600); border-color: var(--brand-600); color: #fff; font-weight: 600; }
+@keyframes emp-fade { from { opacity: 0; } }
+@keyframes emp-slide { from { transform: translateX(24px); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .emp-preview, .emp-preview-backdrop { animation: none; } }
+
 /* ── Admin shell: sidebar on desktop, top bar + menu panel on phones ── */
 
 .admin-shell { display: flex; align-items: stretch; min-height: 100vh; background: #f1f5f9; }

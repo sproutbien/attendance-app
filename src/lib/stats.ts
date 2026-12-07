@@ -1,5 +1,5 @@
 import type { AttendanceRecord, EmployeeShift, LeaveRequest, LeaveTypeCode, Shift, ShiftChange } from '../types'
-import { TRACKING_START, isSunday, monthDates } from './calendar'
+import { TRACKING_START, datesBetween, isSunday, monthDates } from './calendar'
 import { minBreakTopUp, shiftSeconds, spanSeconds, totalBreakSeconds, workedSeconds } from './breaks'
 import { FALLBACK_SHIFT, minutesOf, offsetMin, shiftMinutes } from './shifts'
 
@@ -26,7 +26,7 @@ export type DayStat = {
 }
 
 export type MonthStats = {
-  yearMonth: string
+  yearMonth: string          // "YYYY-MM", or "start..end" for a date range
   days: DayStat[]             // every date up to today that has something to show
   workingDays: number         // days they were due: on time + late + leave + absent
   onTime: number
@@ -76,6 +76,15 @@ const localMinutes = (iso: string) => {
 }
 
 export function computeMonthStats(yearMonth: string, input: StatsInput, today: string, now = Date.now()): MonthStats {
+  return computeStats(yearMonth, monthDates(yearMonth), input, today, now)
+}
+
+/** The same statistics for any span of dates, start and end included (the admin Employees page's date range). */
+export function computeRangeStats(start: string, end: string, input: StatsInput, today: string, now = Date.now()): MonthStats {
+  return computeStats(`${start}..${end}`, datesBetween(start, end), input, today, now)
+}
+
+function computeStats(yearMonth: string, dates: string[], input: StatsInput, today: string, now: number): MonthStats {
   const recs = new Map(input.records.map(r => [r.date, r]))
   const leaveOn = (d: string) => input.leaves.find(l => l.start_date <= d && l.end_date >= d)
 
@@ -88,7 +97,7 @@ export function computeMonthStats(yearMonth: string, input: StatsInput, today: s
   const ins: number[] = []
   const outs: number[] = []
 
-  for (const date of monthDates(yearMonth)) {
+  for (const date of dates) {
     if (date > today) break
     const rec = recs.get(date)
     if (date < TRACKING_START && !rec) continue

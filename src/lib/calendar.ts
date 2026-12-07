@@ -33,6 +33,13 @@ export function monthDates(yearMonth: string): string[] {
   return Array.from({ length: daysInMonth(yearMonth) }, (_, i) => `${yearMonth}-${String(i + 1).padStart(2, '0')}`)
 }
 
+/** Every date from start to end, both included. */
+export function datesBetween(start: string, end: string): string[] {
+  const out: string[] = []
+  for (const d = new Date(start + 'T00:00:00'); localDate(d) <= end; d.setDate(d.getDate() + 1)) out.push(localDate(d))
+  return out
+}
+
 export function weekday(date: string) {
   return new Date(date + 'T00:00:00').getDay() // 0 = Sunday
 }
