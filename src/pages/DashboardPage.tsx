@@ -217,7 +217,7 @@ export default function DashboardPage() {
                 today={todayRecord ?? null}
                 now={now}
                 shift={shift}
-                onLeave={!!todaysLeave || todayRecord?.status === 'on_leave'}
+                onLeave={!!todaysLeave || (todayRecord?.status === 'on_leave' && !halfDay)}
                 loading={statsLoading}
               />
               <MonthCard month={stats?.month ?? null} loading={statsLoading} />

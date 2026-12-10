@@ -156,7 +156,9 @@ export function CheckInBar({
     )
   }
 
-  if (leave || record?.status === 'on_leave') {
+  // An approved half day also leaves the row as 'on_leave' until they check in, so only
+  // a full day off hides the button (a half day's closed half is handled just above)
+  if (leave || (record?.status === 'on_leave' && !halfDay)) {
     return (
       <div className="sb-cibar is-leave">
         <span className="sb-cibar-icon"><Moon size={34} strokeWidth={2.2} /></span>
